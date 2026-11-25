@@ -7,7 +7,7 @@ local model, and a remote GPU service are interchangeable.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 
@@ -18,10 +18,13 @@ class Prediction:
     pdb: structure in PDB format.
     plddt: per-residue confidence, 0 (no confidence) to 100 (high), one value
         per residue, in sequence order. Same scale AlphaFold and Boltz use.
+    meta: provenance such as model name, seed and software version. Carried
+        into the node's Result.meta; does not affect the cache key.
     """
 
     pdb: str
     plddt: tuple[float, ...]
+    meta: dict[str, Any] = field(default_factory=dict)
 
 
 class StructureBackend(Protocol):

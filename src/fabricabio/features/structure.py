@@ -76,7 +76,11 @@ def structure_feature(name: str, sequence: Feature, backend: StructureBackend) -
             value=structure,
             uncertainty=uncertainty,
             fidelity=backend.name,
-            meta={"mean_plddt": structure.mean_plddt, "backend": _backend_identity(backend)},
+            meta={
+                "mean_plddt": structure.mean_plddt,
+                "backend": _backend_identity(backend),
+                "prediction": dict(prediction.meta),
+            },
         )
 
     return Feature(
