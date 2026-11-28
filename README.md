@@ -5,6 +5,8 @@ with this software "I'm just a dev" :> The goal for this software is to design o
 or autodesk inventor and have a workable Genome come out of it so you can use it to make mythical beasts like a pegasus a dragon or a unicorn but please dont
 its primarily aimed at cancer research. I'm in the middle of milestone 1
 Here is the todo list for the project:
+
+
 Milestone 0: Environment and scaffolding DONE
 • ☐ Install the latest NVIDIA Windows driver 
 • ☐ Enable WSL2 and install Ubuntu (wsl --install -d Ubuntu) 
