@@ -1,0 +1,64 @@
+whats up everyone this is fabricabio a biocad program i am designing with claude here is the checklist
+I want this software to be able to engineer organisms so that i can create customized organisms with different software
+please do not use this software to create pokemon or bioweapons that is not its intended use and i take no responsibility for what anyone might do 
+with this software "I'm just a dev" :> The goal for this software is to design organism in the same fashion one would design objects in google sketch up 
+or autodesk inventor and have a workable Genome come out of it so you can use it to make mythical beasts like a pegasus a dragon or a unicorn but please dont
+its primarily aimed at cancer research. I'm in the middle of milestone 1
+Here is the todo list for the project:
+Milestone 0: Environment and scaffolding DONE
+• ☐ Install the latest NVIDIA Windows driver 
+• ☐ Enable WSL2 and install Ubuntu (wsl --install -d Ubuntu) 
+• ☐ Install Miniforge inside WSL and create the bio-cad environment (Python 3.11) 
+• ☐ Verify OpenMM sees the GPU (CUDA platform listed) 
+• ☐ Create the Git repo in the Linux filesystem (~/projects), with ruff, pytest and pre-commit 
+• ☐ Set up the project layout: engine/, backends/, gui/, tests/ 
+• ☐ Run a trivial OpenMM simulation (a small peptide in water) as a smoke test 
+Milestone 1: Single-enzyme pipeline (headless) 
+• ☐ Define the Result(value, uncertainty, fidelity) type and the Feature graph with dirty-flag recomputation 
+• ☐ Add a content-hashed disk cache for node results 
+• ☐ Sequence feature: load, edit and mutate a protein or DNA sequence (Biopython; GenBank/FASTA import and export) 
+• ☐ Structure node behind a predict() interface, with a local backend (tiny targets) and a remote backend (Colab or rented GPU running Boltz) 
+• ☐ MD node: short OpenMM run for a wild type plus several point mutants 
+• ☐ AMOEBA backend: try OpenMM's AMOEBA support first, then evaluate Tinker as a second backend, and confirm whether AMOEBA+ is available in the chosen engine 
+• ☐ Pick a benchmark dataset (e.g. a ProteinGym or FireProtDB subset) and write a validation script comparing predictions against experiment 
+• ☐ Unit tests for graph invalidation, caching and the backend interfaces 
+Done when: one script goes from a mutation to a structure to MD to a stability estimate, with uncertainty, and accuracy against experimental data can be reported. 
+Milestone 2: Adaptive fidelity controller 
+• ☐ Define uncertainty signals (AlphaFold/Boltz confidence scores, ensemble disagreement, MD convergence metrics) 
+• ☐ Build a fast surrogate (start simple, e.g. gradient boosting on MD-derived features, before neural potentials) 
+• ☐ Add an ML potential as an optional intermediate fidelity (MACE or AIMNet2) 
+• ☐ Controller policy: decide per node whether to use the surrogate, run MD, or flag as unreliable 
+• ☐ Active-learning loop: spend MD compute where uncertainty is highest, then retrain the surrogate 
+• ☐ Calibration checks: do reported uncertainties actually match observed errors? 
+Done when: compute savings at fixed accuracy can be shown compared with running full MD on everything. 
+Milestone 3: Pathway and cell level 
+• ☐ Add a metabolic-network node (flux balance analysis, e.g. COBRApy) 
+• ☐ Propagate enzyme-level uncertainty into flux predictions 
+• ☐ Import a small published model (a minimal organism or simple pathway) as a test case 
+• ☐ Sensitivity analysis: which molecular parameters most affect pathway outcomes? 
+• ☐ Compare predictions against published experimental data 
+Done when: a mutation's effect propagates from molecule to pathway with an honest error bar. 
+Milestone 4: CAD-style interface 
+• ☐ PySide6 main window: feature tree panel, 3D viewport, properties editor 
+• ☐ PyVista viewport rendering structures, colored by confidence or uncertainty 
+• ☐ Click-to-refine: select a region and spawn a higher-fidelity study 
+• ☐ Undo/redo and edit history (a command pattern on the feature tree) 
+• ☐ Save/load project files 
+• ☐ Job manager for long-running local and remote simulations, with progress and cancellation 
+Done when: a non-programmer can load a sequence, edit it, run a study and read the results visually. 
+Milestone 5: Scale-up and hardening 
+• ☐ Multi-protein assemblies and membrane systems (coarse-grained level) 
+• ☐ Genome-level editing features and interoperability (SBOL) 
+• ☐ Performance profiling and hardware upgrade or cloud-scaling decisions 
+• ☐ Documentation and a reproducible benchmark suite 
+• ☐ Review the safety and biosecurity implications of what the tool can design before sharing it publicly 
+Milestone 6: Case study — logical model of RA resistance in APL
+[ ] Add a logical-network node type: Boolean or multivalued models imported from SBML-qual, with parameters (initial states, perturbations) as node inputs
+[ ] Set up the CoLoMoTo toolchain (GINsim, bioLQM, MaBoSS) in WSL2, possibly in a separate conda environment, and wrap it behind a backend interface like the structure backends
+[ ] Reproduce the published analyses from the authors' notebook and confirm your pipeline gives the same attractors and perturbation results
+[ ] Implement model queries as graph nodes: attractor search, in-silico knock-outs and overexpression, and RA-dose scenarios
+[ ] Represent the genetic background (PML::RARA versus PLZF::RARA) as a parameter of the model node, so switching it invalidates downstream results through the normal graph
+[ ] Attach uncertainty: robustness to the model's choices (update scheme, stochastic rates), reported through the Result type
+[ ] Reproduce the EZH2 canonical versus non-canonical comparison and check it against the paper's conclusions
+[ ] Stretch goal: connect scales, so that a molecular-level change (for example a mutation's predicted effect on binding) sets a node's activity in the logical model, with uncertainty carried across the boundary
+[ ] Done when: a perturbation can be specified in the CAD interface, run through the logical model, and compared to published results with stated uncertainty
