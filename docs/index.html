@@ -1,0 +1,2194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>FabricaBio Workspace · GB1 Study & Codon Reference</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & BASE STYLES (Matching FabricaBio Dark Palette)
+       ========================================================================= */
+    :root {
+      color-scheme: dark;
+      --bg-canvas: #14181c;
+      --bg-header: #10141a;
+      --bg-panel: #1b2127;
+      --bg-elevated: #222b33;
+      --bg-selected: #1f3a3b;
+      --border: #2a323a;
+      --border-strong: #3a4651;
+      --accent: #3fc1b0;
+      --accent-dim: rgba(63, 193, 176, 0.14);
+      --accent-text: #0d1a18;
+      --text-primary: #dfe6ec;
+      --text-muted: #8b98a5;
+      --text-dim: #64717d;
+      --chip-fresh-bg: #16443d;
+      --chip-fresh-fg: #7be0cf;
+      --chip-stale-bg: #463a14;
+      --chip-stale-fg: #f0c060;
+      --chip-concept-bg: #2d3138;
+      --chip-concept-fg: #9aa6b2;
+      --danger: #e06c75;
+      --warn: #e0a030;
+      --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    .muted {
+      color: var(--text-muted);
+    }
+
+    /* =========================================================================
+       SHARED COMPONENT CLASSES (.row, .sel, .chip, .seg, .on, .btn, .panel, .kv)
+       ========================================================================= */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 12px;
+      background: none;
+      border: 0;
+      border-left: 2px solid transparent;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+
+    .row:hover {
+      background: var(--bg-elevated);
+    }
+
+    .row.sel {
+      background: var(--bg-selected);
+      border-left-color: var(--accent);
+    }
+
+    .chip {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 9px;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .chip.modeled, .chip.fresh, .chip.optimal {
+      background: var(--chip-fresh-bg);
+      color: var(--chip-fresh-fg);
+    }
+
+    .chip.planned, .chip.stale, .chip.moderate {
+      background: var(--chip-stale-bg);
+      color: var(--chip-stale-fg);
+    }
+
+    .chip.concept {
+      background: var(--chip-concept-bg);
+      color: var(--chip-concept-fg);
+    }
+
+    .chip.rare {
+      background: rgba(224, 108, 117, 0.18);
+      color: #f29ca3;
+    }
+
+    .seg {
+      padding: 5px 11px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.12s ease;
+    }
+
+    .seg:hover:not(.on) {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .seg.on {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .btn {
+      padding: 7px 12px;
+      border-radius: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.12s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-elevated);
+      border-color: var(--accent);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .btn-accent:hover:not(:disabled) {
+      background: #4cd4c2;
+      border-color: #4cd4c2;
+    }
+
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .kv:last-child {
+      border-bottom: none;
+    }
+
+    /* =========================================================================
+       TOP HEADER BAR
+       ========================================================================= */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 16px;
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: -0.01em;
+    }
+
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1 1 auto;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+
+    .status-dot.dirty {
+      background: var(--warn);
+      box-shadow: 0 0 6px var(--warn);
+    }
+
+    /* =========================================================================
+       SPECIMEN SCALE LOGARITHMIC RULER WIDGET (TOP OF LEFT SIDEBAR)
+       ========================================================================= */
+    .scale-ruler-track {
+      position: relative;
+      height: 26px;
+      background: #13171b;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      margin: 8px 0 4px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .scale-tick {
+      position: absolute;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-strong);
+      pointer-events: none;
+    }
+
+    .scale-tick.major {
+      height: 11px;
+      background: var(--text-muted);
+    }
+
+    .scale-tick.minor {
+      height: 6px;
+    }
+
+    .scale-marker {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 12px;
+      height: 18px;
+      border-radius: 4px;
+      background: var(--accent);
+      border: 1.5px solid #e6fffa;
+      box-shadow: 0 0 10px rgba(63, 193, 176, 0.75);
+      transition: left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .scale-marker-ring {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      height: 10px;
+      border-radius: 4px;
+      background: rgba(63, 193, 176, 0.18);
+      border: 1px dashed rgba(63, 193, 176, 0.55);
+      transition: left 0.2s ease, width 0.2s ease;
+      pointer-events: none;
+    }
+
+    .scale-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+
+    .scale-preset-btn {
+      padding: 3px 6px;
+      font-size: 10px;
+      border-radius: 4px;
+      background: #15191e;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      transition: all 0.12s ease;
+    }
+
+    .scale-preset-btn:hover {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .scale-preset-btn.active {
+      background: var(--bg-selected);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .viewport-scale-bar {
+      position: absolute;
+      right: 14px;
+      bottom: 30px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .viewport-scale-line {
+      height: 5px;
+      border-left: 1.5px solid #cfe8f3;
+      border-right: 1.5px solid #cfe8f3;
+      border-bottom: 1.5px solid #cfe8f3;
+      transition: width 0.2s ease;
+    }
+
+    /* =========================================================================
+       3-COLUMN WORKSPACE GRID
+       ========================================================================= */
+    .workspace-grid {
+      display: flex;
+      flex-wrap: wrap;
+      flex: 1 1 auto;
+      gap: 12px;
+      padding: 12px;
+      align-items: flex-start;
+    }
+
+    .col-left {
+      flex: 1 1 275px;
+      max-width: 325px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .col-center {
+      flex: 999 1 520px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .col-right {
+      flex: 1 1 300px;
+      max-width: 325px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (max-width: 1260px) {
+      .col-left, .col-right {
+        max-width: none;
+      }
+    }
+
+    /* =========================================================================
+       CENTER STAGE: WATER VOLUME / 3D BEAD VIEWPORT & SEQUENCE STRIP
+       ========================================================================= */
+    .viewport-card {
+      position: relative;
+      height: 330px;
+      border: 1px solid #2f6f8f;
+      border-radius: 10px;
+      overflow: hidden;
+      background: radial-gradient(circle at 30% 20%, #1c5a7a 0%, #123a50 60%, #0e2d40 100%);
+      user-select: none;
+    }
+
+    .viewport-grid-bg {
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(#6fb6d4 1px, transparent 1.5px);
+      background-size: 24px 24px;
+      opacity: 0.2;
+      pointer-events: none;
+    }
+
+    .bead {
+      position: absolute;
+      width: 17px;
+      height: 17px;
+      margin: -8.5px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+      color: #0b1922;
+    }
+
+    .bead:hover {
+      transform: scale(1.32);
+      z-index: 10;
+    }
+
+    .bead.selected {
+      box-shadow: 0 0 0 3px #ffffff, 0 0 12px rgba(63, 193, 176, 0.9);
+      transform: scale(1.28);
+      z-index: 12;
+    }
+
+    .bead.mutated-site {
+      outline: 2px dashed #f0c060;
+      outline-offset: 2px;
+    }
+
+    /* Sequence Ribbon */
+    .seq-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 10px 12px;
+      max-height: 155px;
+      overflow-y: auto;
+    }
+
+    .res-cell {
+      width: 34px;
+      padding: 4px 2px;
+      border-radius: 5px;
+      background: #151a1f;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      cursor: pointer;
+      transition: all 0.1s ease;
+    }
+
+    .res-cell:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .res-cell.active {
+      background: var(--bg-selected);
+      border-color: var(--accent);
+    }
+
+    .res-cell.has-mut {
+      border-color: var(--warn);
+      background: rgba(224, 160, 48, 0.12);
+    }
+
+    .res-pos {
+      font-size: 9px;
+      color: var(--text-dim);
+    }
+
+    .res-aa {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .res-codon {
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    /* =========================================================================
+       CODON REFERENCE PANEL STYLES
+       ========================================================================= */
+    .codon-panel-header {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 5px 8px;
+      border-radius: 5px;
+      background: #13171b;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 11px;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-dim);
+    }
+
+    /* 4x4x4 Compact Codon Matrix */
+    .codon-matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 8px 10px;
+      max-height: 270px;
+      overflow-y: auto;
+    }
+
+    .codon-card {
+      background: #15191e;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 5px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: all 0.1s ease;
+      position: relative;
+    }
+
+    .codon-card:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .codon-card.selected {
+      background: var(--bg-selected);
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .codon-card.synonymous {
+      border-color: rgba(63, 193, 176, 0.55);
+    }
+
+    .codon-card.neighbor-1nt {
+      border-style: dashed;
+    }
+
+    .codon-card.dimmed {
+      opacity: 0.25;
+    }
+
+    .codon-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .codon-aa-badge {
+      font-family: var(--font-sans);
+      font-size: 9px;
+      font-weight: 600;
+      padding: 0px 3px;
+      border-radius: 3px;
+    }
+
+    /* Property tint badges */
+    .prop-nonpolar { background: rgba(123, 160, 199, 0.18); color: #9dc2e6; }
+    .prop-aromatic { background: rgba(180, 142, 173, 0.2); color: #d5aed0; }
+    .prop-polar    { background: rgba(63, 193, 176, 0.18); color: #7be0cf; }
+    .prop-positive { background: rgba(94, 156, 235, 0.2); color: #8bbcf7; }
+    .prop-negative { background: rgba(224, 108, 117, 0.2); color: #f29ca3; }
+    .prop-stop     { background: rgba(240, 192, 96, 0.22); color: #f0c060; }
+
+    .usage-bar-track {
+      width: 100%;
+      height: 3px;
+      background: #252c34;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .usage-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.2s ease;
+    }
+
+    /* Synonymous & Neighbor Pills */
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .codon-pill {
+      padding: 3px 6px;
+      border-radius: 4px;
+      background: #15191e;
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .codon-pill:hover {
+      border-color: var(--accent);
+      background: var(--bg-elevated);
+    }
+
+    .codon-pill.active {
+      background: var(--bg-selected);
+      border-color: var(--accent);
+    }
+
+    /* Modal Overlay for Expanded 4x4 Genetic Code Matrix */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 18, 0.82);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      width: min(1120px, 96vw);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+
+    .classic-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+
+    .classic-table th, .classic-table td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      vertical-align: top;
+    }
+
+    .classic-table th {
+      background: var(--bg-header);
+      color: var(--text-muted);
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .mini-codon-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 3px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .mini-codon-row:hover {
+      background: var(--bg-elevated);
+    }
+
+    .mini-codon-row.selected {
+      background: var(--bg-selected);
+      outline: 1px solid var(--accent);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2f3942;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #43515e;
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: #10141a;
+      border: 1px solid var(--accent);
+      color: var(--text-primary);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      z-index: 150;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.18s ease;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  
+    /* published-page safe areas */
+    :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    .topbar { top: env(safe-area-inset-top, 0px); }
+    body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg-header); z-index: 41; }
+    .scale-ruler-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       1. TOP HEADER BAR
+       ======================================================================= -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>FabricaBio</h1>
+      <span class="muted" style="font-size:12px;">GB1 study</span>
+    </div>
+
+    <nav class="nav-group" aria-label="Workspace Stage">
+      <button class="seg on" data-stage="Design">Design</button>
+      <button class="seg" data-stage="Simulate">Simulate</button>
+      <button class="seg" data-stage="Analyze">Analyze</button>
+      <button class="seg" data-stage="Validate">Validate</button>
+    </nav>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button class="btn" id="openModalBtn" title="Open full 4×4 standard genetic code table">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Full 4×4 Codon Matrix
+      </button>
+      <div class="status-pill" id="cacheStatusPill">
+        <span class="status-dot" id="cacheStatusDot"></span>
+        <span id="cacheStatusText">CUDA · 205 ns/day · results cached</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       MAIN 3-COLUMN WORKSPACE
+       ======================================================================= -->
+  <main class="workspace-grid">
+
+    <!-- =====================================================================
+         2. LEFT SIDEBAR: SPECIMEN SCALE, VARIANTS & FEATURE GRAPH
+         ===================================================================== -->
+    <aside class="col-left">
+
+      <!-- Specimen Scale Logarithmic Ruler Widget -->
+      <section class="panel" id="specimenScalePanel" aria-label="Specimen Biological Scale">
+        <div style="padding:9px 12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2"><path d="M2 12h20M6 8v8M12 6v12M18 8v8"/></svg>
+            <h2>Specimen Scale</h2>
+          </div>
+          <span class="chip fresh mono" id="scaleActiveBadge">~3.2 nm · 6.2 kDa</span>
+        </div>
+
+        <div style="padding:10px 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
+            <span style="font-size:12px;font-weight:600;color:var(--text-primary);" id="scaleSpecimenName">Protein Domain (GB1)</span>
+            <span class="mono" style="font-size:11px;color:var(--accent);" id="scaleMetricReadout">3.2 nm (32 Å) · 56 aa</span>
+          </div>
+          <div class="muted" style="font-size:11px;margin-top:2px;" id="scaleContextNote">
+            Active target · Hydrodynamic Ø ~3.2 nm inside 5.2 nm water box
+          </div>
+
+          <!-- Logarithmic Ruler Track (0.1 nm / 1 Å to 100 µm = 6 decades) -->
+          <div class="scale-ruler-track" id="scaleRulerTrack" role="slider" tabindex="0" aria-label="Specimen scale" aria-valuemin="0" aria-valuemax="5" aria-valuenow="1" title="Click or drag along the logarithmic biological scale (0.1 nm to 1 m)">
+            <div id="scaleTicksContainer"></div>
+            <div class="scale-marker-ring" id="scaleSpanBand" style="left:25%;width:14%;"></div>
+            <div class="scale-marker" id="scaleActiveMarker" style="left:25%;"></div>
+          </div>
+
+          <div id="scaleLabels" class="mono" style="position:relative;height:14px;font-size:10px;color:var(--text-dim);"></div>
+
+          <!-- Quick Biological Scale Presets -->
+          <div class="scale-presets" id="scalePresetsContainer" role="group" aria-label="Biological scale benchmarks"></div>
+          <div id="scaleTree" aria-label="Specimens by scale" style="margin-top:10px;border-top:1px solid var(--border);padding-top:6px;"></div>
+        </div>
+      </section>
+
+      <!-- Variant Selector Panel -->
+      <section class="panel">
+        <div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);">
+          <h2>GB1 Variants</h2>
+          <span class="muted" style="font-size:11px;" id="variantCountLabel">5 constructs</span>
+        </div>
+        <div id="variantList"></div>
+        <div style="padding:10px 12px;border-top:1px solid var(--border);">
+          <div class="muted" style="font-size:11px;">Quick builder: active residue (<strong id="qbResLabel" style="color:var(--text-primary);">K10</strong>) + selected codon (<strong class="mono" id="qbCodonLabel" style="color:var(--accent);">GCU</strong>) from the Codon Reference.</div>
+          <div class="mono" style="font-size:11px;color:var(--accent);margin-top:4px;" id="quickBuilderPreview">K10 → Ala (GCU)</div>
+        </div>
+      </section>
+
+      <!-- Feature Graph / Content-Hash Cache Nodes -->
+      <section class="panel">
+        <div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);">
+          <h2>Feature Graph & Cache</h2>
+          <button class="seg" style="padding:2px 8px;font-size:11px;" id="recomputeBtn" title="Simulate re-running stale MD nodes">Recompute Stale</button>
+        </div>
+        <div id="featureGraphList"></div>
+        <div class="muted" style="padding:8px 12px 10px;font-size:11px;border-top:1px solid var(--border);">
+          Content-addressed DAG. Missense edits invalidate downstream structure &amp; OpenMM trajectories; synonymous edits preserve structure hash.
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- =====================================================================
+         3. CENTER WORKSPACE: VIEWPORT, SEQUENCE RIBBON & RESIDUE INSPECTOR
+         ===================================================================== -->
+    <section class="col-center">
+
+      <!-- Stage Context Banner & Color Mode Controls -->
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+        <span class="muted" style="font-size:12px;">Colour by</span>
+        <button class="seg on" data-colormode="rmsf">RMSF</button>
+        <button class="seg" data-colormode="plddt">pLDDT</button>
+        <button class="seg" data-colormode="cai">Codon CAI</button>
+        <button class="seg" data-colormode="s2">N-H S2</button>
+        <span class="muted" style="margin-left:auto;font-size:12px;" id="breadcrumbLabel">Water volume / Protein: GB1 / Residue 10 (K)</span>
+      </div>
+
+      <!-- Interactive Water Volume / 56-Residue Bead Viewport -->
+      <div class="viewport-card" id="beadViewport">
+        <div class="viewport-grid-bg"></div>
+        <div style="position:absolute;left:14px;top:10px;color:#cfe8f3;font-size:11px;display:flex;gap:10px;align-items:center;">
+          <span>Water volume · 1.0 nm padding · 0.15 M NaCl</span>
+          <span style="opacity:.85;">Colours illustrative · RMSF measured for 18 of 56 residues</span>
+          <span class="chip fresh" id="viewportVariantBadge">Wild-Type GB1</span>
+        </div>
+
+        <!-- Stale / Boltz Warning Overlay when mutated -->
+        <div id="staleOverlayBanner" style="display:none;position:absolute;right:12px;top:10px;max-width:270px;padding:8px 10px;background:#10141ae8;border:1px solid var(--warn);border-radius:8px;color:var(--chip-stale-fg);font-size:11px;z-index:20;">
+          <strong>Dirty-flag triggered:</strong> Backbone structure &amp; 1 ns OpenMM trajectory marked <span class="mono">stale</span> for <span id="staleMutName"></span>.
+        </div>
+
+        <!-- 56 Residue Beads injected via JS -->
+        <div id="beadContainer"></div>
+        <div id="scalePlaceholder" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,86%);padding:22px;background:#10141ae8;border:1px dashed #5b6b78;border-radius:10px;text-align:center;z-index:15;">
+          <span class="chip concept" id="scalePhTag">concept</span>
+          <h2 id="scalePhTitle" style="margin:10px 0 8px;font-size:15px;color:var(--text-primary);text-transform:none;letter-spacing:0;">Organism</h2>
+          <p class="muted" id="scalePhBody" style="line-height:1.5;"></p>
+        </div>
+
+        <!-- Synchronized Viewport Scale Bar -->
+        <div class="viewport-scale-bar" id="viewportScaleBar">
+          <span class="mono" style="font-size:10px;color:#cfe8f3;background:rgba(16,20,26,0.72);padding:1px 5px;border-radius:4px;" id="viewportScaleLabel">1.0 nm (10 Å) · GB1 Ø ~3.2 nm</span>
+          <div class="viewport-scale-line" id="viewportScaleLine" style="width:68px;"></div>
+        </div>
+
+        <div style="position:absolute;left:14px;bottom:10px;right:14px;display:flex;justify-content:space-between;color:#cfe8f3;font-size:11px;pointer-events:none;">
+          <span>Click any residue bead (1–56) to inspect codons &amp; neighbors</span>
+          <span id="stageHintText">Stage: Design · Sequence &amp; Codon Engineering</span>
+        </div>
+      </div>
+
+      <!-- Interactive 56-Residue GB1 Sequence & Codon Strip -->
+      <div class="panel">
+        <div style="padding:8px 12px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <h2>GB1 Sequence &amp; reference back-translation (56 aa · 168 nt)</h2>
+            <span class="chip concept mono" id="gcContentBadge">GC: 54.2%</span>
+            <span class="chip fresh mono" id="meanCaiBadge">Mean CAI: 0.84</span>
+          </div>
+          <button class="seg" style="padding:3px 9px;font-size:11px;" id="optimizeAllCodonsBtn" title="Optimize all 56 codons for selected host organism without changing amino acids">
+            Optimize All Codons (<span id="optHostShort">E. coli</span>)
+          </button>
+        </div>
+        <div class="seq-strip" id="sequenceStrip"></div>
+      </div>
+
+      <!-- Active Residue & Mutation Inspector -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;">
+        <div class="panel" style="padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h2 id="inspectorTitle">Residue 10 Inspector (WT: K)</h2>
+            <span class="chip fresh" id="resChangeTypeChip">Wild-Type</span>
+          </div>
+          <div class="kv">
+            <span class="muted">Wild-Type Residue / Codon</span>
+            <span class="mono" id="inspWtInfo">Lys (K) · AAG</span>
+          </div>
+          <div class="kv">
+            <span class="muted">Active Variant Residue / Codon</span>
+            <span class="mono" id="inspCurInfo" style="color:var(--accent);font-weight:600;">Lys (K) · AAG</span>
+          </div>
+          <div class="kv">
+            <span class="muted">Host Codon Freq (<span id="inspHostName">E. coli</span>)</span>
+            <span class="mono" id="inspFreqInfo">10.3 / 1000 (CAI 0.68)</span>
+          </div>
+          <div class="kv">
+            <span class="muted">ΔΔG (placeholder heuristic, not a prediction)</span>
+            <span class="mono" id="inspDdgInfo">0.00 (placeholder)</span>
+          </div>
+          <div class="kv">
+            <span class="muted">Backbone RMSF (1 ns MD)</span>
+            <span class="mono" id="inspRmsfInfo">0.86 Å (Rank 3/56)</span>
+          </div>
+        </div>
+
+        <div class="panel" style="padding:12px;display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <h2>Mutation &amp; Codon Action</h2>
+              <span class="mono muted" style="font-size:11px;" id="targetCodonTag">Target: GCU (Ala)</span>
+            </div>
+            <p class="muted" style="font-size:12px;margin-bottom:10px;" id="mutationActionSummary">
+              Select any codon in the Codon Reference Panel to apply a synonymous optimization or missense point mutation at position 10.
+            </p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button class="btn btn-accent" style="flex:1;" id="applyToCurrentBtn">
+              Apply to Active Variant
+            </button>
+            <button class="btn" id="addPointMutantBtn">
+              + New Variant
+            </button>
+            <button class="btn" id="resetVariantBtn">
+              Reset Variant
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- =====================================================================
+         4. RIGHT PANEL: COMPREHENSIVE CODON REFERENCE PANEL
+         ===================================================================== -->
+    <aside class="col-right">
+      <section class="panel" style="display:flex;flex-direction:column;">
+
+        <!-- Header & RNA/DNA Notation Toggle -->
+        <div class="codon-panel-header">
+          <div>
+            <h2 style="color:var(--accent);font-size:11px;">Codon Reference</h2>
+            <span class="muted" style="font-size:10px;">64-Codon Table · Host Bias</span>
+          </div>
+          <div style="display:flex;gap:3px;" role="group" aria-label="Nucleic acid notation">
+            <button class="seg on" id="toggleRnaBtn" style="padding:3px 7px;font-size:10px;">mRNA (U)</button>
+            <button class="seg" id="toggleDnaBtn" style="padding:3px 7px;font-size:10px;">DNA (T)</button>
+          </div>
+        </div>
+
+        <!-- Host Organism Selector -->
+        <div style="padding:6px 10px;border-bottom:1px solid var(--border);background:#161b20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;">
+          <span class="muted" style="font-size:10px;font-weight:600;">HOST:</span>
+          <div style="display:flex;gap:3px;">
+            <button class="seg on" data-host="ecoli" style="padding:2px 6px;font-size:10px;"><em>E. coli</em></button>
+            <button class="seg" data-host="human" style="padding:2px 6px;font-size:10px;"><em>H. sapiens</em></button>
+            <button class="seg" data-host="yeast" style="padding:2px 6px;font-size:10px;"><em>S. cerevisiae</em></button>
+          </div>
+        </div>
+
+        <!-- Search & Chemical Property Filter -->
+        <div style="padding:8px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+          <input
+            type="text"
+            id="codonSearchInput"
+            class="search-input"
+            placeholder="Search codon, AA, or Stop..."
+            aria-label="Search codons or amino acids"
+          />
+          <div style="display:flex;flex-wrap:wrap;gap:3px;" id="propertyFilters">
+            <button class="seg on" data-prop="all" style="padding:2px 6px;font-size:10px;">All</button>
+            <button class="seg" data-prop="nonpolar" style="padding:2px 6px;font-size:10px;">Nonpolar</button>
+            <button class="seg" data-prop="aromatic" style="padding:2px 6px;font-size:10px;">Aromatic</button>
+            <button class="seg" data-prop="polar" style="padding:2px 6px;font-size:10px;">Polar</button>
+            <button class="seg" data-prop="positive" style="padding:2px 6px;font-size:10px;">+Chg</button>
+            <button class="seg" data-prop="negative" style="padding:2px 6px;font-size:10px;">−Chg</button>
+            <button class="seg" data-prop="stop" style="padding:2px 6px;font-size:10px;">Stop</button>
+          </div>
+        </div>
+
+        <!-- Interactive 64-Codon Grid -->
+        <div class="codon-matrix-grid" id="codonMatrixGrid"></div>
+
+        <!-- Selected Codon & Synonymous / 1-nt Substitution Explorer -->
+        <div style="padding:9px 10px;border-top:1px solid var(--border);background:#161b20;border-radius:0 0 8px 8px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <span class="mono" style="font-size:12px;font-weight:700;color:var(--accent);" id="selCodonDisplay">GCU</span>
+                <span style="font-size:11px;font-weight:600;color:var(--text-primary);" id="selAaDisplay">Alanine (Ala / A)</span>
+                <span class="chip prop-nonpolar" id="selPropChip" style="font-size:10px;padding:1px 5px;">Nonpolar</span>
+              </div>
+              <div class="muted mono" style="font-size:10px;margin-top:2px;" id="selCodonStats">
+                Freq: 15.3 / 1000 · RSCU: 0.71 · CAI Weight: 0.46
+              </div>
+            </div>
+            <span class="chip fresh" id="selCodonQualityChip" style="font-size:10px;padding:1px 5px;">Optimal</span>
+          </div>
+
+          <!-- Synonymous Codon Family -->
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <span class="muted" style="font-size:10px;font-weight:600;">SYNONYMOUS (SILENT)</span>
+              <span class="muted" style="font-size:10px;" id="synCountLabel">4 codons</span>
+            </div>
+            <div class="pill-list" id="synonymousList"></div>
+          </div>
+
+          <!-- 1-Nucleotide Substitution Neighbors from Current GB1 Residue -->
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <span class="muted" style="font-size:10px;font-weight:600;">1-NT NEIGHBORS · POS <span id="neighborPosLabel">10</span> (<span class="mono" id="neighborBaseCodon">AAG</span>)</span>
+              <span class="muted" style="font-size:10px;">1-base</span>
+            </div>
+            <div class="pill-list" id="neighborsList"></div>
+          </div>
+        </div>
+
+      </section>
+    </aside>
+
+  </main>
+
+  <!-- =======================================================================
+       EXPANDABLE MODAL: CLASSIC 4×4 STANDARD GENETIC CODE TABLE
+       ======================================================================= -->
+  <div class="modal-backdrop" id="codonModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <div style="padding:12px 16px;background:var(--bg-header);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h2 id="modalTitle" style="color:var(--accent);font-size:13px;">Standard Genetic Code · 4×4 Matrix (<span id="modalNotationLabel">mRNA</span> · <span id="modalHostLabel">E. coli K12</span>)</h2>
+          <p class="muted" style="font-size:11px;margin-top:2px;">Click any codon cell to select it in the workspace and inspect synonymous/missense transitions.</p>
+        </div>
+        <button class="btn" id="closeModalBtn">Close (Esc)</button>
+      </div>
+      <div style="padding:14px;overflow:auto;" id="classicTableContainer"></div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* =========================================================================
+       2B. BIOLOGICAL SPECIMEN SCALE REFERENCE DATA (0.1 nm to 100,000 nm)
+       ========================================================================= */
+    const SPECIMEN_SCALES = [
+      { id: 'residue', short: 'aa', name: 'Amino acid: K10', sizeNm: 0.7, spanNm: [0.3, 1.2], tag: 'modeled', depth: 6,
+        badge: '~0.7 nm · residue', readout: '~0.7 nm · one residue', note: 'Per-residue metrics: RMSF, N-H S², codon.',
+        barLabel: '1 Å (0.1 nm)', barWidthPx: 28, ph: '' },
+      { id: 'protein', short: 'protein', name: 'Protein: GB1 domain', sizeNm: 3, spanNm: [2, 5], tag: 'modeled', depth: 5,
+        badge: '~3 nm · ~6.2 kDa', readout: '~3 nm · 56 aa', note: 'Active target inside a ~5 nm water box (1.0 nm padding, explicit TIP3P).',
+        barLabel: '1.0 nm (10 Å) · GB1 is roughly 3 nm across', barWidthPx: 68, ph: '' },
+      { id: 'cell', short: 'cell', name: 'Cell', sizeNm: 1500, spanNm: [800, 30000], tag: 'planned', depth: 4,
+        badge: '~1–30 µm · cell', readout: '~1.5 µm bacterium up to ~30 µm eukaryotic', note: 'Pathway and logical-network models arrive with Milestones 3 and 6.',
+        barLabel: '1 µm', barWidthPx: 80, ph: 'Pathway and logical-network models arrive with Milestones 3 and 6. Nothing is simulated at this scale yet.' },
+      { id: 'tissue', short: 'tissue', name: 'Tissue', sizeNm: 1e6, spanNm: [1e5, 1e7], tag: 'concept', depth: 3,
+        badge: '~0.1–10 mm · tissue', readout: '~1 mm (representative)', note: 'Concept only; sizes vary widely by tissue.',
+        barLabel: '1 mm', barWidthPx: 90, ph: 'Concept only: no model in the current plan. This level is here so designs can be organized by scale. Sizes shown are representative.' },
+      { id: 'organ', short: 'organ', name: 'Organ', sizeNm: 1e8, spanNm: [1e7, 3e8], tag: 'concept', depth: 2,
+        badge: '~1–30 cm · organ', readout: '~10 cm (representative)', note: 'Concept only; sizes vary widely by organ and species.',
+        barLabel: '10 cm', barWidthPx: 100, ph: 'Concept only: no model in the current plan. This level is here so designs can be organized by scale. Sizes shown are representative.' },
+      { id: 'organism', short: 'organism', name: 'Organism', sizeNm: 1e9, spanNm: [1e8, 1e9], tag: 'concept', depth: 1,
+        badge: '~10 cm–1 m · organism', readout: '~1 m (representative)', note: 'Concept only; sizes vary widely by species.',
+        barLabel: '1 m', barWidthPx: 110, ph: 'Concept only: no model in the current plan. This level is here so designs can be organized by scale. Sizes shown are representative.' }
+    ];
+
+    /* =========================================================================
+       2C. CODON TABLE, HOST FREQUENCIES & GB1 (56 aa) REFERENCE CONSTANTS
+       ========================================================================= */
+    const HOST_NAMES = {
+      ecoli: 'E. coli',
+      human: 'H. sapiens',
+      yeast: 'S. cerevisiae'
+    };
+
+    const PROP_LABELS = {
+      nonpolar: 'Nonpolar',
+      aromatic: 'Aromatic',
+      polar: 'Polar',
+      positive: '+ Charged',
+      negative: '- Charged',
+      stop: 'Stop'
+    };
+
+    // Standard 64-codon table in 4x4x4 order (1st U/C/A/G -> 2nd U/C/A/G -> 3rd U/C/A/G)
+    // Frequencies are per 1,000 codons across E. coli K12, H. sapiens, and S. cerevisiae
+    const CODON_TABLE = [
+      { rna: 'UUU', aa1: 'F', aa3: 'Phe', name: 'Phenylalanine', prop: 'aromatic', freq: { ecoli: 22.4, human: 17.6, yeast: 26.1 } },
+      { rna: 'UUC', aa1: 'F', aa3: 'Phe', name: 'Phenylalanine', prop: 'aromatic', freq: { ecoli: 16.6, human: 20.3, yeast: 18.4 } },
+      { rna: 'UUA', aa1: 'L', aa3: 'Leu', name: 'Leucine',       prop: 'nonpolar', freq: { ecoli: 13.9, human: 7.7,  yeast: 26.2 } },
+      { rna: 'UUG', aa1: 'L', aa3: 'Leu', name: 'Leucine',       prop: 'nonpolar', freq: { ecoli: 13.7, human: 12.9, yeast: 27.2 } },
+      { rna: 'CUU', aa1: 'L', aa3: 'Leu', name: 'Leucine',       prop: 'nonpolar', freq: { ecoli: 11.0, human: 13.2, yeast: 12.3 } },
+      { rna: 'CUC', aa1: 'L', aa3: 'Leu', name: 'Leucine',       prop: 'nonpolar', freq: { ecoli: 11.0, human: 19.6, yeast: 5.4  } },
+      { rna: 'CUA', aa1: 'L', aa3: 'Leu', name: 'Leucine',       prop: 'nonpolar', freq: { ecoli: 3.9,  human: 7.2,  yeast: 13.4 } },
+      { rna: 'CUG', aa1: 'L', aa3: 'Leu', name: 'Leucine',       prop: 'nonpolar', freq: { ecoli: 52.6, human: 39.6, yeast: 10.5 } },
+      { rna: 'AUU', aa1: 'I', aa3: 'Ile', name: 'Isoleucine',    prop: 'nonpolar', freq: { ecoli: 30.3, human: 16.0, yeast: 30.1 } },
+      { rna: 'AUC', aa1: 'I', aa3: 'Ile', name: 'Isoleucine',    prop: 'nonpolar', freq: { ecoli: 25.1, human: 20.8, yeast: 17.2 } },
+      { rna: 'AUA', aa1: 'I', aa3: 'Ile', name: 'Isoleucine',    prop: 'nonpolar', freq: { ecoli: 4.4,  human: 7.5,  yeast: 17.8 } },
+      { rna: 'AUG', aa1: 'M', aa3: 'Met', name: 'Methionine',    prop: 'nonpolar', freq: { ecoli: 27.8, human: 22.0, yeast: 20.9 } },
+      { rna: 'GUU', aa1: 'V', aa3: 'Val', name: 'Valine',        prop: 'nonpolar', freq: { ecoli: 18.3, human: 11.0, yeast: 22.1 } },
+      { rna: 'GUC', aa1: 'V', aa3: 'Val', name: 'Valine',        prop: 'nonpolar', freq: { ecoli: 15.3, human: 14.5, yeast: 11.8 } },
+      { rna: 'GUA', aa1: 'V', aa3: 'Val', name: 'Valine',        prop: 'nonpolar', freq: { ecoli: 10.9, human: 7.1,  yeast: 11.8 } },
+      { rna: 'GUG', aa1: 'V', aa3: 'Val', name: 'Valine',        prop: 'nonpolar', freq: { ecoli: 26.2, human: 28.1, yeast: 10.8 } },
+
+      { rna: 'UCU', aa1: 'S', aa3: 'Ser', name: 'Serine',        prop: 'polar',    freq: { ecoli: 8.5,  human: 15.2, yeast: 23.5 } },
+      { rna: 'UCC', aa1: 'S', aa3: 'Ser', name: 'Serine',        prop: 'polar',    freq: { ecoli: 8.6,  human: 17.7, yeast: 14.2 } },
+      { rna: 'UCA', aa1: 'S', aa3: 'Ser', name: 'Serine',        prop: 'polar',    freq: { ecoli: 7.2,  human: 12.2, yeast: 18.7 } },
+      { rna: 'UCG', aa1: 'S', aa3: 'Ser', name: 'Serine',        prop: 'polar',    freq: { ecoli: 8.9,  human: 4.4,  yeast: 8.6  } },
+      { rna: 'CCU', aa1: 'P', aa3: 'Pro', name: 'Proline',       prop: 'nonpolar', freq: { ecoli: 7.0,  human: 17.5, yeast: 13.5 } },
+      { rna: 'CCC', aa1: 'P', aa3: 'Pro', name: 'Proline',       prop: 'nonpolar', freq: { ecoli: 5.5,  human: 19.8, yeast: 6.8  } },
+      { rna: 'CCA', aa1: 'P', aa3: 'Pro', name: 'Proline',       prop: 'nonpolar', freq: { ecoli: 8.5,  human: 16.9, yeast: 18.3 } },
+      { rna: 'CCG', aa1: 'P', aa3: 'Pro', name: 'Proline',       prop: 'nonpolar', freq: { ecoli: 23.1, human: 6.9,  yeast: 5.3  } },
+      { rna: 'ACU', aa1: 'T', aa3: 'Thr', name: 'Threonine',     prop: 'polar',    freq: { ecoli: 9.0,  human: 13.1, yeast: 20.3 } },
+      { rna: 'ACC', aa1: 'T', aa3: 'Thr', name: 'Threonine',     prop: 'polar',    freq: { ecoli: 23.4, human: 18.9, yeast: 12.7 } },
+      { rna: 'ACA', aa1: 'T', aa3: 'Thr', name: 'Threonine',     prop: 'polar',    freq: { ecoli: 7.1,  human: 15.1, yeast: 17.8 } },
+      { rna: 'ACG', aa1: 'T', aa3: 'Thr', name: 'Threonine',     prop: 'polar',    freq: { ecoli: 14.4, human: 6.1,  yeast: 8.0  } },
+      { rna: 'GCU', aa1: 'A', aa3: 'Ala', name: 'Alanine',       prop: 'nonpolar', freq: { ecoli: 15.3, human: 18.4, yeast: 21.2 } },
+      { rna: 'GCC', aa1: 'A', aa3: 'Ala', name: 'Alanine',       prop: 'nonpolar', freq: { ecoli: 25.5, human: 27.7, yeast: 12.6 } },
+      { rna: 'GCA', aa1: 'A', aa3: 'Ala', name: 'Alanine',       prop: 'nonpolar', freq: { ecoli: 20.2, human: 15.8, yeast: 16.2 } },
+      { rna: 'GCG', aa1: 'A', aa3: 'Ala', name: 'Alanine',       prop: 'nonpolar', freq: { ecoli: 33.6, human: 7.4,  yeast: 6.2  } },
+
+      { rna: 'UAU', aa1: 'Y', aa3: 'Tyr', name: 'Tyrosine',      prop: 'aromatic', freq: { ecoli: 16.2, human: 12.2, yeast: 18.8 } },
+      { rna: 'UAC', aa1: 'Y', aa3: 'Tyr', name: 'Tyrosine',      prop: 'aromatic', freq: { ecoli: 12.2, human: 15.3, yeast: 14.8 } },
+      { rna: 'UAA', aa1: '*', aa3: 'Stp', name: 'Ochre Stop',    prop: 'stop',     freq: { ecoli: 2.0,  human: 1.0,  yeast: 1.1  } },
+      { rna: 'UAG', aa1: '*', aa3: 'Stp', name: 'Amber Stop',    prop: 'stop',     freq: { ecoli: 0.3,  human: 0.8,  yeast: 0.5  } },
+      { rna: 'CAU', aa1: 'H', aa3: 'His', name: 'Histidine',     prop: 'positive', freq: { ecoli: 12.9, human: 10.9, yeast: 13.6 } },
+      { rna: 'CAC', aa1: 'H', aa3: 'His', name: 'Histidine',     prop: 'positive', freq: { ecoli: 9.7,  human: 15.1, yeast: 7.8  } },
+      { rna: 'CAA', aa1: 'Q', aa3: 'Gln', name: 'Glutamine',     prop: 'polar',    freq: { ecoli: 15.3, human: 12.3, yeast: 27.3 } },
+      { rna: 'CAG', aa1: 'Q', aa3: 'Gln', name: 'Glutamine',     prop: 'polar',    freq: { ecoli: 28.8, human: 34.2, yeast: 12.1 } },
+      { rna: 'AAU', aa1: 'N', aa3: 'Asn', name: 'Asparagine',    prop: 'polar',    freq: { ecoli: 17.7, human: 17.0, yeast: 35.7 } },
+      { rna: 'AAC', aa1: 'N', aa3: 'Asn', name: 'Asparagine',    prop: 'polar',    freq: { ecoli: 21.7, human: 19.1, yeast: 24.8 } },
+      { rna: 'AAA', aa1: 'K', aa3: 'Lys', name: 'Lysine',        prop: 'positive', freq: { ecoli: 33.6, human: 24.4, yeast: 41.9 } },
+      { rna: 'AAG', aa1: 'K', aa3: 'Lys', name: 'Lysine',        prop: 'positive', freq: { ecoli: 10.3, human: 31.9, yeast: 30.8 } },
+      { rna: 'GAU', aa1: 'D', aa3: 'Asp', name: 'Aspartate',     prop: 'negative', freq: { ecoli: 32.2, human: 21.8, yeast: 37.6 } },
+      { rna: 'GAC', aa1: 'D', aa3: 'Asp', name: 'Aspartate',     prop: 'negative', freq: { ecoli: 19.1, human: 25.1, yeast: 20.2 } },
+      { rna: 'GAA', aa1: 'E', aa3: 'Glu', name: 'Glutamate',     prop: 'negative', freq: { ecoli: 39.4, human: 29.0, yeast: 45.6 } },
+      { rna: 'GAG', aa1: 'E', aa3: 'Glu', name: 'Glutamate',     prop: 'negative', freq: { ecoli: 17.8, human: 39.6, yeast: 19.2 } },
+
+      { rna: 'UGU', aa1: 'C', aa3: 'Cys', name: 'Cysteine',      prop: 'polar',    freq: { ecoli: 5.2,  human: 10.6, yeast: 8.1  } },
+      { rna: 'UGC', aa1: 'C', aa3: 'Cys', name: 'Cysteine',      prop: 'polar',    freq: { ecoli: 6.5,  human: 12.6, yeast: 4.8  } },
+      { rna: 'UGA', aa1: '*', aa3: 'Stp', name: 'Opal Stop',     prop: 'stop',     freq: { ecoli: 1.0,  human: 1.6,  yeast: 0.7  } },
+      { rna: 'UGG', aa1: 'W', aa3: 'Trp', name: 'Tryptophan',    prop: 'aromatic', freq: { ecoli: 15.2, human: 13.2, yeast: 10.4 } },
+      { rna: 'CGU', aa1: 'R', aa3: 'Arg', name: 'Arginine',      prop: 'positive', freq: { ecoli: 20.9, human: 4.5,  yeast: 6.4  } },
+      { rna: 'CGC', aa1: 'R', aa3: 'Arg', name: 'Arginine',      prop: 'positive', freq: { ecoli: 22.0, human: 10.4, yeast: 2.6  } },
+      { rna: 'CGA', aa1: 'R', aa3: 'Arg', name: 'Arginine',      prop: 'positive', freq: { ecoli: 3.6,  human: 6.2,  yeast: 3.0  } },
+      { rna: 'CGG', aa1: 'R', aa3: 'Arg', name: 'Arginine',      prop: 'positive', freq: { ecoli: 5.4,  human: 11.4, yeast: 1.7  } },
+      { rna: 'AGU', aa1: 'S', aa3: 'Ser', name: 'Serine',        prop: 'polar',    freq: { ecoli: 8.8,  human: 12.1, yeast: 14.2 } },
+      { rna: 'AGC', aa1: 'S', aa3: 'Ser', name: 'Serine',        prop: 'polar',    freq: { ecoli: 16.0, human: 19.5, yeast: 9.8  } },
+      { rna: 'AGA', aa1: 'R', aa3: 'Arg', name: 'Arginine',      prop: 'positive', freq: { ecoli: 2.1,  human: 12.2, yeast: 21.3 } },
+      { rna: 'AGG', aa1: 'R', aa3: 'Arg', name: 'Arginine',      prop: 'positive', freq: { ecoli: 1.2,  human: 12.0, yeast: 9.2  } },
+      { rna: 'GGU', aa1: 'G', aa3: 'Gly', name: 'Glycine',       prop: 'nonpolar', freq: { ecoli: 24.8, human: 10.8, yeast: 23.9 } },
+      { rna: 'GGC', aa1: 'G', aa3: 'Gly', name: 'Glycine',       prop: 'nonpolar', freq: { ecoli: 29.6, human: 22.2, yeast: 9.8  } },
+      { rna: 'GGA', aa1: 'G', aa3: 'Gly', name: 'Glycine',       prop: 'nonpolar', freq: { ecoli: 8.0,  human: 16.5, yeast: 10.9 } },
+      { rna: 'GGG', aa1: 'G', aa3: 'Gly', name: 'Glycine',       prop: 'nonpolar', freq: { ecoli: 11.1, human: 16.5, yeast: 6.0  } }
+    ];
+
+    const CODON_MAP = Object.fromEntries(CODON_TABLE.map(entry => [entry.rna, entry]));
+
+    // Wild-type GB1 domain (56 residues, PDB 1PGA)
+    const WT_GB1_AA = [
+      'M','T','Y','K','L','I','L','N','G','K',
+      'T','L','K','G','E','T','T','T','E','A',
+      'V','D','A','A','T','A','E','K','V','F',
+      'K','Q','Y','A','N','D','N','G','V','D',
+      'G','E','W','T','Y','D','D','A','T','K',
+      'T','F','T','V','T','E'
+    ];
+
+    // Reference back-translation (E. coli-style most-frequent codons). Not a natural gene sequence.
+    const WT_GB1_CODONS = [
+      'AUG','ACC','UAC','AAA','CUG','AUU','CUG','AAC','GGC','AAG',
+      'ACC','CUG','AAA','GGC','GAA','ACC','ACC','ACC','GAA','GCG',
+      'GUG','GAC','GCG','GCG','ACC','GCG','GAA','AAA','GUG','UUC',
+      'AAA','CAG','UAC','GCG','AAC','GAC','AAC','GGC','GUU','GAC',
+      'GGC','GAA','UGG','ACC','UAC','GAC','GAC','GCG','ACC','AAA',
+      'ACC','UUC','ACC','GUG','ACC','GAA'
+    ];
+
+    // Baseline 1 ns MD backbone RMSF (Å) for key residues across GB1
+    // Measured backbone RMSF (A) from the 1 ns OpenMM/Amber14 GB1 run: 18 of the 56 residues.
+    // Every other residue is filled in synthetically for the mockup.
+    const BASE_RMSF = {
+      1: 0.59, 2: 0.47, 3: 0.27, 4: 0.34, 5: 0.39,
+      10: 0.86, 11: 1.08, 12: 0.81, 14: 0.88,
+      37: 0.72, 38: 0.73, 40: 0.66, 48: 0.68,
+      52: 0.34, 53: 0.34, 54: 0.36, 55: 0.37, 56: 0.46
+    };
+
+    /* =========================================================================
+       3. APPLICATION STATE
+       ========================================================================= */
+    const state = {
+      stage: 'Design',
+      colorMode: 'rmsf',
+      notation: 'RNA', // 'RNA' | 'DNA'
+      host: 'ecoli',   // 'ecoli' | 'human' | 'yeast'
+      propFilter: 'all',
+      searchQuery: '',
+      selectedScaleId: 'protein',
+      selectedPos: 10,        // 1-based residue index (1..56)
+      selectedCodon: 'GCU',   // Selected codon in Codon Reference Panel (RNA key)
+      activeVariantId: 'wt',
+      variants: [
+        {
+          id: 'wt',
+          name: 'Wild-Type GB1',
+          tag: 'modeled',
+          cacheState: 'fresh',
+          ddg: 0.00,
+          mutations: {} // pos -> { aa1, rna }
+        },
+        {
+          id: 't2q',
+          name: 'T2Q',
+          tag: 'planned',
+          cacheState: 'stale',
+          ddg: -0.64,
+          mutations: { 2: { aa1: 'Q', rna: 'CAG' } }
+        },
+        {
+          id: 'l5v',
+          name: 'L5V',
+          tag: 'planned',
+          cacheState: 'stale',
+          ddg: 1.18,
+          mutations: { 5: { aa1: 'V', rna: 'GUG' } }
+        },
+        {
+          id: 'd22a',
+          name: 'D22A',
+          tag: 'planned',
+          cacheState: 'stale',
+          ddg: 0.42,
+          mutations: { 22: { aa1: 'A', rna: 'GCG' } }
+        },
+        {
+          id: 'f30y',
+          name: 'F30Y',
+          tag: 'concept',
+          cacheState: 'concept',
+          ddg: -0.25,
+          mutations: { 30: { aa1: 'Y', rna: 'UAC' } }
+        }
+      ],
+      pipelineHashes: {
+        seqHash: '8f4c1a9',
+        structHash: '3b90e72',
+        mdHash: 'd12a04f'
+      }
+    };
+
+    /* =========================================================================
+       4. BIOINFORMATICS HELPER FUNCTIONS
+       ========================================================================= */
+    function formatCodon(rna) {
+      return state.notation === 'DNA' ? rna.replace(/U/g, 'T') : rna;
+    }
+
+    function getSynonymousCodons(aa1) {
+      return CODON_TABLE.filter(c => c.aa1 === aa1);
+    }
+
+    // Relative Synonymous Codon Usage (RSCU) & Codon Adaptation Index (CAI) weight:
+    // cai is normalized against the highest-frequency synonymous codon in the host;
+    // tiers classify codons into optimal (>= 0.70), moderate (0.35–0.70), or rare (< 0.35).
+    function getCodonMetrics(rna, host) {
+      const entry = CODON_MAP[rna];
+      if (!entry) return { freq: 0, rscu: 0, cai: 0, tier: 'rare' };
+      const syns = getSynonymousCodons(entry.aa1);
+      const freqs = syns.map(s => s.freq[host]);
+      const sumFreq = freqs.reduce((a, b) => a + b, 0);
+      const maxFreq = Math.max(...freqs);
+      const f = entry.freq[host];
+      const rscu = sumFreq > 0 ? (f * syns.length) / sumFreq : 0;
+      const cai = maxFreq > 0 ? f / maxFreq : 0;
+
+      let tier = 'moderate';
+      if (entry.prop === 'stop') tier = f >= 1.5 ? 'optimal' : 'rare';
+      else if (cai >= 0.70) tier = 'optimal';
+      else if (cai < 0.35) tier = 'rare';
+
+      return { freq: f, rscu, cai, tier };
+    }
+
+    // All 9 single-nucleotide substitution neighbors of a given RNA codon
+    function getSingleNtNeighbors(rna) {
+      const bases = ['U', 'C', 'A', 'G'];
+      const neighbors = [];
+      for (let pos = 0; pos < 3; pos++) {
+        for (const b of bases) {
+          if (b === rna[pos]) continue;
+          const mutRna = rna.slice(0, pos) + b + rna.slice(pos + 1);
+          const info = CODON_MAP[mutRna];
+          if (info) {
+            neighbors.push({
+              posIdx: pos + 1,
+              fromBase: rna[pos],
+              toBase: b,
+              rna: mutRna,
+              aa1: info.aa1,
+              aa3: info.aa3,
+              isSilent: info.aa1 === CODON_MAP[rna].aa1
+            });
+          }
+        }
+      }
+      return neighbors;
+    }
+
+    function getActiveVariant() {
+      return state.variants.find(v => v.id === state.activeVariantId) || state.variants[0];
+    }
+
+    function getResidueState(variant, pos) {
+      const mut = variant.mutations[pos];
+      if (mut) return { aa1: mut.aa1, rna: mut.rna, isMutated: true };
+      return { aa1: WT_GB1_AA[pos - 1], rna: WT_GB1_CODONS[pos - 1], isMutated: false };
+    }
+
+    // Simple deterministic short hash for content-addressed DAG display
+    function pseudoHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16).padStart(7, '0').slice(0, 7);
+    }
+    // Interactive stability surrogate heuristic (not a full FoldX or Boltz calculation)
+    function estimateDdg(wtAa, mutAa, pos) {
+      if (wtAa === mutAa) return 0.0;
+      const coreSites = [3, 5, 7, 26, 30, 34, 39, 52, 54];
+      const wtProp = CODON_TABLE.find(c => c.aa1 === wtAa)?.prop || 'nonpolar';
+      const mutProp = CODON_TABLE.find(c => c.aa1 === mutAa)?.prop || 'nonpolar';
+      let ddg = wtProp === mutProp ? 0.35 : 1.15;
+      if (coreSites.includes(pos) && wtProp !== mutProp) ddg += 1.25;
+      if (mutAa === 'P') ddg += 1.65;
+      if (mutAa === '*') ddg = 9.99;
+      return Number(ddg.toFixed(2));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    /* =========================================================================
+       5. RENDER FUNCTIONS
+       ========================================================================= */
+    function renderAll() {
+      renderHeaderStatus();
+      renderSpecimenScale();
+      renderLeftSidebar();
+      renderViewport();
+      renderSequenceStrip();
+      renderResidueInspector();
+      renderCodonReferencePanel();
+    }
+
+    // Slider range: 10 decades, 0.1 nm (1 Å) to 1,000,000,000 nm (1 m)
+    const RULER_MIN_LOG = -1, RULER_MAX_LOG = 9;
+    function nmToLogPercent(nm) {
+      const clamped = Math.max(0.1, Math.min(1e9, nm));
+      return ((Math.log10(clamped) - RULER_MIN_LOG) / (RULER_MAX_LOG - RULER_MIN_LOG)) * 100;
+    }
+    function selectScale(id) {
+      if (id === state.selectedScaleId) return;
+      state.selectedScaleId = id;
+      renderAll();
+    }
+
+    function renderSpecimenScale() {
+      const idx = Math.max(0, SPECIMEN_SCALES.findIndex(s => s.id === state.selectedScaleId));
+      const activeScale = SPECIMEN_SCALES[idx];
+
+      let ticksHtml = '';
+      for (let exp = RULER_MIN_LOG; exp <= RULER_MAX_LOG; exp++) {
+        ticksHtml += `<div class="scale-tick major" style="left:${nmToLogPercent(Math.pow(10, exp))}%;"></div>`;
+        if (exp < RULER_MAX_LOG) {
+          for (const sub of [2, 5]) {
+            ticksHtml += `<div class="scale-tick minor" style="left:${nmToLogPercent(sub * Math.pow(10, exp))}%;"></div>`;
+          }
+        }
+      }
+      document.getElementById('scaleTicksContainer').innerHTML = ticksHtml;
+      document.getElementById('scaleLabels').innerHTML = [[-1, '1 Å'], [0, '1 nm'], [3, '1 µm'], [6, '1 mm'], [9, '1 m']].map(([e, t]) => {
+        const p = nmToLogPercent(Math.pow(10, e));
+        return `<span style="position:absolute;left:${p}%;transform:translateX(${p === 0 ? '0' : (p === 100 ? '-100%' : '-50%')});">${t}</span>`;
+      }).join('');
+
+      const markerPct = nmToLogPercent(activeScale.sizeNm);
+      const spanStartPct = nmToLogPercent(activeScale.spanNm[0]);
+      const spanEndPct = nmToLogPercent(activeScale.spanNm[1]);
+      document.getElementById('scaleActiveMarker').style.left = `${markerPct}%`;
+      const bandEl = document.getElementById('scaleSpanBand');
+      bandEl.style.left = `${(spanStartPct + spanEndPct) / 2}%`;
+      bandEl.style.width = `${Math.max(6, spanEndPct - spanStartPct)}%`;
+
+      const track = document.getElementById('scaleRulerTrack');
+      track.setAttribute('aria-valuenow', String(idx));
+      track.setAttribute('aria-valuetext', `${activeScale.name}, ${activeScale.readout}`);
+
+      const badgeEl = document.getElementById('scaleActiveBadge');
+      badgeEl.textContent = activeScale.badge;
+      badgeEl.className = `chip mono ${activeScale.tag}`;
+      document.getElementById('scaleSpecimenName').textContent = activeScale.name;
+      document.getElementById('scaleMetricReadout').textContent = activeScale.readout;
+      document.getElementById('scaleContextNote').textContent = activeScale.note;
+      const vpLabel = document.getElementById('viewportScaleLabel');
+      const vpLine = document.getElementById('viewportScaleLine');
+      if (vpLabel && vpLine) {
+        vpLabel.textContent = activeScale.barLabel;
+        vpLine.style.width = `${activeScale.barWidthPx}px`;
+      }
+
+      // Quick presets along the slider
+      const presetsEl = document.getElementById('scalePresetsContainer');
+      presetsEl.innerHTML = SPECIMEN_SCALES.map(s => `
+        <button class="scale-preset-btn ${s.id === activeScale.id ? 'active' : ''}" data-scale-id="${s.id}" title="${s.name} (${s.readout})">${s.short}</button>
+      `).join('');
+
+      // Directory tree: everything sits inside one water volume, largest scale first
+      const rows = [{ id: 'protein', label: 'Water volume', depth: 0, tag: 'modeled', root: true }]
+        .concat(SPECIMEN_SCALES.slice().reverse().map(s => ({ id: s.id, label: s.name, depth: s.depth, tag: s.tag })));
+      const treeEl = document.getElementById('scaleTree');
+      treeEl.innerHTML = rows.map(r => `
+        <button class="row ${!r.root && r.id === activeScale.id ? 'sel' : ''}" data-scale-id="${r.id}" ${!r.root && r.id === activeScale.id ? 'aria-current="true"' : ''} style="padding-left:${12 + r.depth * 14}px;">
+          <span style="flex:1;font-size:12px;">${r.label}</span><span class="chip ${r.tag}">${r.tag}</span>
+        </button>
+      `).join('');
+      document.querySelectorAll('#scalePresetsContainer [data-scale-id], #scaleTree [data-scale-id]').forEach(btn => {
+        btn.addEventListener('click', () => selectScale(btn.dataset.scaleId));
+      });
+    }
+
+    function renderHeaderStatus() {
+      const variant = getActiveVariant();
+      const dot = document.getElementById('cacheStatusDot');
+      const txt = document.getElementById('cacheStatusText');
+      if (variant.cacheState === 'stale') {
+        dot.classList.add('dirty');
+        txt.textContent = 'CUDA · dirty flag active · MD stale';
+      } else if (variant.cacheState === 'concept') {
+        dot.classList.add('dirty');
+        txt.textContent = 'Concept draft · awaiting Boltz fold';
+      } else {
+        dot.classList.remove('dirty');
+        txt.textContent = 'CUDA · 205 ns/day · results cached';
+      }
+    }
+
+    function renderLeftSidebar() {
+      // 1. Variants List
+      const listEl = document.getElementById('variantList');
+      document.getElementById('variantCountLabel').textContent = `${state.variants.length} constructs`;
+      listEl.innerHTML = state.variants.map(v => {
+        const isSel = v.id === state.activeVariantId;
+        const badgeClass = v.cacheState === 'fresh' ? 'fresh' : (v.cacheState === 'stale' ? 'stale' : 'concept');
+        const badgeText = v.cacheState === 'fresh' ? 'cached' : (v.cacheState === 'stale' ? 'needs prediction' : 'concept');
+        return `
+          <button class="row ${isSel ? 'sel' : ''}" data-variant-id="${v.id}">
+            <span style="flex:1;font-weight:${isSel ? '600' : '400'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${v.name}</span>
+            <span class="chip ${badgeClass}">${badgeText}</span>
+          </button>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-variant-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeVariantId = btn.dataset.variantId;
+          const v = getActiveVariant();
+          const firstMutPos = Object.keys(v.mutations)[0];
+          if (firstMutPos) state.selectedPos = Number(firstMutPos);
+          renderAll();
+        });
+      });
+
+      // Quick Builder labels
+      const variant = getActiveVariant();
+      const curRes = getResidueState(variant, state.selectedPos);
+      const targetEntry = CODON_MAP[state.selectedCodon];
+      const qbResEl = document.getElementById('qbResLabel');
+      const qbCodonEl = document.getElementById('qbCodonLabel');
+      const qbPreviewEl = document.getElementById('quickBuilderPreview');
+      if (qbResEl) qbResEl.textContent = `${curRes.aa1}${state.selectedPos}`;
+      if (qbCodonEl) qbCodonEl.textContent = formatCodon(state.selectedCodon);
+      if (qbPreviewEl && targetEntry) {
+        qbPreviewEl.textContent = `${curRes.aa1}${state.selectedPos} → ${targetEntry.aa3} (${formatCodon(state.selectedCodon)})`;
+      }
+
+      // 2. Feature Graph / Content-Hash Nodes
+      const seqStr = Array.from({ length: 56 }, (_, i) => getResidueState(variant, i + 1).rna).join('');
+      const aaStr = Array.from({ length: 56 }, (_, i) => getResidueState(variant, i + 1).aa1).join('');
+      const seqHash = pseudoHash(seqStr);
+      const structHash = pseudoHash(aaStr);
+      const mdHash = pseudoHash(aaStr + '_openmm_1ns');
+
+      const isStale = variant.cacheState === 'stale' || variant.cacheState === 'concept';
+      const nodes = [
+        { file: 'sequence.py', desc: 'Sequence & codons (CDS node planned)', hash: seqHash, status: 'fresh' },
+        { file: 'structure.py', desc: 'Structure · Boltz via Colab folder', hash: structHash, status: isStale ? 'stale' : 'fresh' },
+        { file: 'md.py', desc: 'MD · OpenMM 1 ns NPT', hash: mdHash, status: isStale ? 'stale' : 'fresh' },
+        { file: 'md_analysis.py', desc: 'RMSF / N-H S² analysis', hash: pseudoHash(seqHash + mdHash), status: isStale ? 'stale' : 'fresh' }
+      ];
+
+      const fgEl = document.getElementById('featureGraphList');
+      fgEl.innerHTML = nodes.map(n => `
+        <div style="display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid rgba(42,50,58,0.5);">
+          <div style="flex:1;min-width:0;">
+            <div class="mono" style="font-size:12px;font-weight:500;">${n.file}</div>
+            <div class="muted" style="font-size:10px;">${n.desc} · <span class="mono">#${n.hash}</span></div>
+          </div>
+          <span class="chip ${n.status}">${n.status}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderViewport() {
+      const variant = getActiveVariant();
+      const beadContainer = document.getElementById('beadContainer');
+      const badge = document.getElementById('viewportVariantBadge');
+      const staleBanner = document.getElementById('staleOverlayBanner');
+
+      badge.textContent = variant.name;
+      badge.className = 'chip ' + (variant.cacheState === 'fresh' ? 'fresh' : 'stale');
+
+      if (variant.cacheState === 'stale' || variant.cacheState === 'concept') {
+        staleBanner.style.display = 'block';
+        document.getElementById('staleMutName').textContent = variant.name;
+      } else {
+        staleBanner.style.display = 'none';
+      }
+
+      const curRes = getResidueState(variant, state.selectedPos);
+      const sc = SPECIMEN_SCALES.find(s => s.id === state.selectedScaleId) || SPECIMEN_SCALES[1];
+      const molecular = sc.id === 'protein' || sc.id === 'residue';
+      document.getElementById('breadcrumbLabel').textContent = molecular
+        ? `Water volume / Protein: ${variant.name} / Residue ${state.selectedPos} (${curRes.aa1})`
+        : `Water volume / ${sc.name}`;
+      beadContainer.style.display = molecular ? 'block' : 'none';
+      document.getElementById('scalePlaceholder').style.display = molecular ? 'none' : 'block';
+      document.getElementById('scalePhTag').className = 'chip ' + sc.tag;
+      document.getElementById('scalePhTag').textContent = sc.tag;
+      document.getElementById('scalePhTitle').textContent = sc.name;
+      document.getElementById('scalePhBody').textContent = sc.ph || '';
+
+      const stageHints = {
+        Design: 'Stage: Design · Sequence & Codon Engineering',
+        Simulate: 'Stage: Simulate · OpenMM 300 K TIP3P Trajectory',
+        Analyze: 'Stage: Analyze · Per-residue RMSF & CAI Coupling',
+        Validate: 'Stage: Validate · Experimental Stability & Expression'
+      };
+      document.getElementById('stageHintText').textContent = stageHints[state.stage] || stageHints.Design;
+
+      // Render 56 beads along GB1 fold curve
+      let html = '';
+      for (let i = 0; i < 56; i++) {
+        const pos = i + 1;
+        const res = getResidueState(variant, pos);
+        const rmsf = (BASE_RMSF[pos] ?? (0.32 + 0.09 * ((pos * 37) % 7) / 7)) + (res.isMutated ? 0.14 : 0);
+        const cai = getCodonMetrics(res.rna, state.host).cai;
+        const plddt = res.isMutated ? 0.84 : (0.96 - 0.08 * Math.min(1, rmsf));
+        const s2 = Math.max(0.45, 0.94 - 0.35 * rmsf);
+
+        let t = 0.5;
+        if (state.colorMode === 'rmsf') t = Math.min(1, rmsf / 1.15);
+        else if (state.colorMode === 'cai') t = 1 - cai; // Teal = high CAI, warm = rare codon
+        else if (state.colorMode === 'plddt') t = 1 - plddt;
+        else if (state.colorMode === 's2') t = 1 - s2;
+
+        const hue = Math.round(175 - 140 * t);
+        const bg = (variant.cacheState === 'stale' || variant.cacheState === 'concept') && res.isMutated
+          ? '#f0c060'
+          : `hsl(${hue}, 68%, 54%)`;
+
+        const x = 4.5 + (i * 91) / 55;
+        const y = 52 + 25 * Math.sin(i * 0.48) + 7 * Math.sin(i * 1.85);
+        const isSel = pos === state.selectedPos;
+
+        html += `
+          <div class="bead ${isSel ? 'selected' : ''} ${res.isMutated ? 'mutated-site' : ''}"
+               data-bead-pos="${pos}"
+               title="Pos ${pos}: ${res.aa1} (${formatCodon(res.rna)}) · RMSF ${rmsf.toFixed(2)} Å · CAI ${cai.toFixed(2)}"
+               style="left:${x}%;top:${y}%;background:${bg};">
+            ${res.aa1}
+          </div>
+        `;
+      }
+      beadContainer.innerHTML = html;
+
+      beadContainer.querySelectorAll('[data-bead-pos]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.selectedPos = Number(el.dataset.beadPos);
+          renderAll();
+        });
+      });
+    }
+
+    function renderSequenceStrip() {
+      const variant = getActiveVariant();
+      const stripEl = document.getElementById('sequenceStrip');
+
+      let gcCount = 0;
+      let caiSum = 0;
+      let cellsHtml = '';
+
+      for (let pos = 1; pos <= 56; pos++) {
+        const res = getResidueState(variant, pos);
+        const metrics = getCodonMetrics(res.rna, state.host);
+        caiSum += metrics.cai;
+        for (const ch of res.rna) {
+          if (ch === 'G' || ch === 'C') gcCount++;
+        }
+
+        const isSel = pos === state.selectedPos;
+        const rareDot = metrics.tier === 'rare' ? 'color:#f29ca3;' : '';
+        cellsHtml += `
+          <button class="res-cell ${isSel ? 'active' : ''} ${res.isMutated ? 'has-mut' : ''}" data-seq-pos="${pos}" title="Residue ${pos}: ${res.aa1} (${formatCodon(res.rna)})">
+            <span class="res-pos">${pos}</span>
+            <span class="res-aa">${res.aa1}</span>
+            <span class="res-codon" style="${rareDot}">${formatCodon(res.rna)}</span>
+          </button>
+        `;
+      }
+
+      stripEl.innerHTML = cellsHtml;
+      document.getElementById('gcContentBadge').textContent = `GC: ${((gcCount / 168) * 100).toFixed(1)}%`;
+      document.getElementById('meanCaiBadge').textContent = `Mean CAI: ${(caiSum / 56).toFixed(2)}`;
+      document.getElementById('optHostShort').textContent = HOST_NAMES[state.host];
+
+      stripEl.querySelectorAll('[data-seq-pos]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedPos = Number(btn.dataset.seqPos);
+          renderAll();
+        });
+      });
+    }
+
+    function renderResidueInspector() {
+      const variant = getActiveVariant();
+      const pos = state.selectedPos;
+      const wtAa = WT_GB1_AA[pos - 1];
+      const wtRna = WT_GB1_CODONS[pos - 1];
+      const wtEntry = CODON_TABLE.find(c => c.rna === wtRna);
+
+      const cur = getResidueState(variant, pos);
+      const curEntry = CODON_MAP[cur.rna];
+      const metrics = getCodonMetrics(cur.rna, state.host);
+
+      const targetEntry = CODON_MAP[state.selectedCodon];
+      const isSilentVsCur = targetEntry.aa1 === cur.aa1;
+      const isSameCodon = state.selectedCodon === cur.rna;
+
+      document.getElementById('inspectorTitle').textContent = `Residue ${pos} Inspector (WT: ${wtAa}${pos})`;
+      document.getElementById('inspWtInfo').textContent = `${wtEntry.aa3} (${wtAa}) · ${formatCodon(wtRna)}`;
+      document.getElementById('inspCurInfo').textContent = `${curEntry.aa3} (${cur.aa1}) · ${formatCodon(cur.rna)}`;
+      document.getElementById('inspHostName').textContent = HOST_NAMES[state.host];
+      document.getElementById('inspFreqInfo').textContent = `${metrics.freq.toFixed(1)} / 1000 (CAI ${metrics.cai.toFixed(2)})`;
+
+      const ddg = estimateDdg(wtAa, cur.aa1, pos);
+      document.getElementById('inspDdgInfo').textContent =
+        ddg === 0 ? '0.00 (placeholder)' : `${ddg > 0 ? '+' : ''}${ddg.toFixed(2)} (placeholder)`;
+
+      const rmsf = (BASE_RMSF[pos] ?? 0.42) + (cur.isMutated && cur.aa1 !== wtAa ? 0.16 : 0);
+      document.getElementById('inspRmsfInfo').textContent = `${rmsf.toFixed(2)} Å (${cur.isMutated ? 'Estimated' : '1 ns MD'})`;
+
+      const typeChip = document.getElementById('resChangeTypeChip');
+      if (!cur.isMutated) {
+        typeChip.className = 'chip fresh';
+        typeChip.textContent = 'Wild-Type';
+      } else if (cur.aa1 === wtAa) {
+        typeChip.className = 'chip fresh';
+        typeChip.textContent = 'Synonymous';
+      } else {
+        typeChip.className = 'chip stale';
+        typeChip.textContent = `Missense ${wtAa}${pos}${cur.aa1}`;
+      }
+
+      document.getElementById('targetCodonTag').textContent = `Target: ${formatCodon(state.selectedCodon)} (${targetEntry.aa3})`;
+      const summaryEl = document.getElementById('mutationActionSummary');
+      const applyBtn = document.getElementById('applyToCurrentBtn');
+
+      if (isSameCodon) {
+        summaryEl.innerHTML = `Position ${pos} already encodes <strong>${targetEntry.aa3} (${formatCodon(state.selectedCodon)})</strong> in <em>${variant.name}</em>.`;
+        applyBtn.disabled = true;
+        applyBtn.textContent = 'Already Active';
+      } else if (isSilentVsCur) {
+        summaryEl.innerHTML = `Apply <strong>synonymous codon swap</strong> (<span class="mono">${formatCodon(cur.rna)} → ${formatCodon(state.selectedCodon)}</span>) at pos ${pos}. Preserves ${curEntry.aa3} sidechain and keeps structure cache <span class="chip fresh">fresh</span>.`;
+        applyBtn.disabled = false;
+        applyBtn.textContent = `Optimize Codon (${formatCodon(state.selectedCodon)})`;
+      } else {
+        summaryEl.innerHTML = `Apply <strong>missense mutation</strong> <strong>${cur.aa1}${pos}${targetEntry.aa1}</strong> (<span class="mono">${formatCodon(cur.rna)} → ${formatCodon(state.selectedCodon)}</span>). Marks downstream MD nodes <span class="chip stale">stale</span>.`;
+        applyBtn.disabled = false;
+        applyBtn.textContent = `Mutate ${cur.aa1}${pos}${targetEntry.aa1}`;
+      }
+    }
+
+    function renderCodonReferencePanel() {
+      const gridEl = document.getElementById('codonMatrixGrid');
+      const variant = getActiveVariant();
+      const curRes = getResidueState(variant, state.selectedPos);
+      const selectedEntry = CODON_MAP[state.selectedCodon];
+      const synSet = new Set(getSynonymousCodons(selectedEntry.aa1).map(c => c.rna));
+      const neighborMap = Object.fromEntries(getSingleNtNeighbors(curRes.rna).map(n => [n.rna, n]));
+
+      const q = state.searchQuery.trim().toLowerCase();
+
+      gridEl.innerHTML = CODON_TABLE.map(c => {
+        const displayCode = formatCodon(c.rna);
+        const metrics = getCodonMetrics(c.rna, state.host);
+        const isSelected = c.rna === state.selectedCodon;
+        const isSyn = synSet.has(c.rna) && !isSelected;
+        const isNeighbor = Boolean(neighborMap[c.rna]);
+
+        // Search & property filter check
+        const matchesProp = state.propFilter === 'all' || c.prop === state.propFilter;
+        const matchesSearch = !q ||
+          c.rna.toLowerCase().includes(q) ||
+          displayCode.toLowerCase().includes(q) ||
+          c.aa1.toLowerCase() === q ||
+          c.aa3.toLowerCase().includes(q) ||
+          c.name.toLowerCase().includes(q);
+
+        const dimmed = !(matchesProp && matchesSearch);
+        const barPct = Math.round(metrics.cai * 100);
+        const barColor = metrics.tier === 'optimal' ? '#3fc1b0' : (metrics.tier === 'moderate' ? '#f0c060' : '#e06c75');
+
+        return `
+          <button class="codon-card ${isSelected ? 'selected' : ''} ${isSyn ? 'synonymous' : ''} ${isNeighbor ? 'neighbor-1nt' : ''} ${dimmed ? 'dimmed' : ''}"
+                  data-pick-codon="${c.rna}"
+                  title="${displayCode} → ${c.name} (${c.aa3}/${c.aa1}) · Freq: ${metrics.freq}/1000 · CAI: ${metrics.cai.toFixed(2)}${isNeighbor ? ' · 1-nt neighbor of pos ' + state.selectedPos : ''}">
+            <div class="codon-top">
+              <span>${displayCode}</span>
+              <span class="codon-aa-badge prop-${c.prop}">${c.aa3}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--text-muted);">
+              <span>${metrics.freq.toFixed(1)}‰</span>
+              <span>${isNeighbor ? '1-nt' : ''}</span>
+            </div>
+            <div class="usage-bar-track">
+              <div class="usage-bar-fill" style="width:${barPct}%;background:${barColor};"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      gridEl.querySelectorAll('[data-pick-codon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCodon = btn.dataset.pickCodon;
+          renderAll();
+        });
+      });
+
+      // Selected Codon Inspector Footer
+      const selMetrics = getCodonMetrics(selectedEntry.rna, state.host);
+      const selCodonDisplayEl = document.getElementById('selCodonDisplay');
+      const selAaDisplayEl = document.getElementById('selAaDisplay');
+      const selPropChipEl = document.getElementById('selPropChip');
+      const selCodonStatsEl = document.getElementById('selCodonStats');
+      const qualChipEl = document.getElementById('selCodonQualityChip');
+
+      if (selCodonDisplayEl) selCodonDisplayEl.textContent = formatCodon(selectedEntry.rna);
+      if (selAaDisplayEl) selAaDisplayEl.textContent = `${selectedEntry.name} (${selectedEntry.aa3} / ${selectedEntry.aa1})`;
+
+      if (selPropChipEl) {
+        selPropChipEl.className = `chip prop-${selectedEntry.prop}`;
+        selPropChipEl.textContent = PROP_LABELS[selectedEntry.prop] || selectedEntry.prop;
+      }
+
+      if (selCodonStatsEl) {
+        selCodonStatsEl.textContent =
+          `Freq: ${selMetrics.freq.toFixed(1)} / 1000 · RSCU: ${selMetrics.rscu.toFixed(2)} · CAI Weight: ${selMetrics.cai.toFixed(2)}`;
+      }
+
+      if (qualChipEl) {
+        qualChipEl.className = `chip ${selMetrics.tier}`;
+        qualChipEl.textContent = selMetrics.tier === 'optimal' ? 'Optimal Host Codon' : (selMetrics.tier === 'moderate' ? 'Moderate Usage' : 'Rare Codon');
+      }
+
+      // Render Synonymous Codon Family
+      const syns = getSynonymousCodons(selectedEntry.aa1);
+      document.getElementById('synCountLabel').textContent = `${syns.length} codon${syns.length > 1 ? 's' : ''}`;
+      const synListEl = document.getElementById('synonymousList');
+      synListEl.innerHTML = syns.map(s => {
+        const m = getCodonMetrics(s.rna, state.host);
+        const active = s.rna === state.selectedCodon ? 'active' : '';
+        return `
+          <button class="codon-pill ${active}" data-syn-codon="${s.rna}" title="Select ${formatCodon(s.rna)} (CAI ${m.cai.toFixed(2)})">
+            <span>${formatCodon(s.rna)}</span>
+            <span class="muted" style="font-size:10px;">${m.freq.toFixed(1)}‰</span>
+          </button>
+        `;
+      }).join('');
+
+      synListEl.querySelectorAll('[data-syn-codon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCodon = btn.dataset.synCodon;
+          renderAll();
+        });
+      });
+
+      // Render 1-nt Substitution Neighbors from Current GB1 Residue
+      document.getElementById('neighborPosLabel').textContent = state.selectedPos;
+      document.getElementById('neighborBaseCodon').textContent = formatCodon(curRes.rna);
+      const neighbors = getSingleNtNeighbors(curRes.rna);
+      const neighEl = document.getElementById('neighborsList');
+      neighEl.innerHTML = neighbors.map(n => {
+        const active = n.rna === state.selectedCodon ? 'active' : '';
+        const tagColor = n.isSilent ? 'color:var(--accent);' : 'color:var(--chip-stale-fg);';
+        return `
+          <button class="codon-pill ${active}" data-neigh-codon="${n.rna}" title="Pos ${n.posIdx}: ${formatCodon(n.fromBase)}→${formatCodon(n.toBase)} (${n.isSilent ? 'Silent' : 'Missense → ' + n.aa3})">
+            <span>${formatCodon(n.rna)}</span>
+            <span style="font-family:var(--font-sans);font-size:10px;font-weight:600;${tagColor}">${n.aa1}</span>
+          </button>
+        `;
+      }).join('');
+
+      neighEl.querySelectorAll('[data-neigh-codon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCodon = btn.dataset.neighCodon;
+          renderAll();
+        });
+      });
+    }
+
+    function renderClassicModalTable() {
+      const bases = ['U', 'C', 'A', 'G'];
+      const container = document.getElementById('classicTableContainer');
+      document.getElementById('modalNotationLabel').textContent = state.notation;
+      document.getElementById('modalHostLabel').textContent = HOST_NAMES[state.host];
+
+      let html = `<table class="classic-table">
+        <thead>
+          <tr>
+            <th style="width:64px;">1st Base</th>
+            ${bases.map(b2 => `<th>2nd Base: ${formatCodon(b2)}</th>`).join('')}
+            <th style="width:64px;">3rd Base</th>
+          </tr>
+        </thead>
+        <tbody>`;
+
+      for (const b1 of bases) {
+        html += `<tr><th style="vertical-align:middle;font-size:13px;" class="mono">${formatCodon(b1)}</th>`;
+        for (const b2 of bases) {
+          html += `<td>`;
+          for (const b3 of bases) {
+            const rna = b1 + b2 + b3;
+            const c = CODON_MAP[rna];
+            const m = getCodonMetrics(rna, state.host);
+            const sel = rna === state.selectedCodon ? 'selected' : '';
+            html += `
+              <div class="mini-codon-row ${sel}" data-modal-codon="${rna}">
+                <span class="mono" style="font-weight:600;">${formatCodon(rna)}</span>
+                <span class="codon-aa-badge prop-${c.prop}">${c.aa3} (${c.aa1})</span>
+                <span class="muted mono" style="font-size:10px;">${m.freq.toFixed(1)}‰</span>
+              </div>
+            `;
+          }
+          html += `</td>`;
+        }
+        html += `<th style="vertical-align:middle;" class="mono">${bases.map(b => formatCodon(b)).join('<br>')}</th></tr>`;
+      }
+
+      html += `</tbody></table>`;
+      container.innerHTML = html;
+
+      container.querySelectorAll('[data-modal-codon]').forEach(row => {
+        row.addEventListener('click', () => {
+          state.selectedCodon = row.dataset.modalCodon;
+          document.getElementById('codonModal').classList.remove('open');
+          renderAll();
+          showToast(`Selected codon ${formatCodon(state.selectedCodon)} (${CODON_MAP[state.selectedCodon].aa3})`);
+        });
+      });
+    }
+
+    /* =========================================================================
+       6. MUTATION & WORKSPACE ACTIONS
+       ========================================================================= */
+    function applyCodonToVariant(variant, pos, targetRna) {
+      const targetEntry = CODON_MAP[targetRna];
+      const wtAa = WT_GB1_AA[pos - 1];
+      const wtRna = WT_GB1_CODONS[pos - 1];
+      const prevRes = getResidueState(variant, pos);
+
+      if (targetRna === wtRna) {
+        delete variant.mutations[pos];
+      } else {
+        variant.mutations[pos] = { aa1: targetEntry.aa1, rna: targetRna };
+      }
+
+      // Check if amino acid sequence changed relative to variant's previous AA state
+      const aaChanged = prevRes.aa1 !== targetEntry.aa1;
+      if (aaChanged) {
+        variant.cacheState = 'stale';
+        variant.tag = 'planned';
+        variant.ddg = Object.entries(variant.mutations).reduce((acc, [p, m]) => {
+          return acc + estimateDdg(WT_GB1_AA[Number(p) - 1], m.aa1, Number(p));
+        }, 0);
+      }
+      return aaChanged;
+    }
+
+    /* =========================================================================
+       7. EVENT LISTENERS
+       ========================================================================= */
+    // Top stage navigation
+    document.querySelectorAll('[data-stage]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-stage]').forEach(b => b.classList.remove('on'));
+        btn.classList.add('on');
+        state.stage = btn.dataset.stage;
+        renderViewport();
+      });
+    });
+
+    // Viewport color modes
+    document.querySelectorAll('[data-colormode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-colormode]').forEach(b => b.classList.remove('on'));
+        btn.classList.add('on');
+        state.colorMode = btn.dataset.colormode;
+        renderViewport();
+      });
+    });
+
+    // RNA / DNA toggle
+    document.getElementById('toggleRnaBtn').addEventListener('click', () => {
+      state.notation = 'RNA';
+      document.getElementById('toggleRnaBtn').classList.add('on');
+      document.getElementById('toggleDnaBtn').classList.remove('on');
+      renderAll();
+    });
+
+    document.getElementById('toggleDnaBtn').addEventListener('click', () => {
+      state.notation = 'DNA';
+      document.getElementById('toggleDnaBtn').classList.add('on');
+      document.getElementById('toggleRnaBtn').classList.remove('on');
+      renderAll();
+    });
+
+    // Host organism bias toggle
+    document.querySelectorAll('[data-host]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-host]').forEach(b => b.classList.remove('on'));
+        btn.classList.add('on');
+        state.host = btn.dataset.host;
+        renderAll();
+      });
+    });
+
+    // The slider: click, drag or use the arrow keys (0.1 nm to 1 m)
+    (function () {
+      const track = document.getElementById('scaleRulerTrack');
+      function pick(e) {
+        const rect = track.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const clickedLog = RULER_MIN_LOG + ratio * (RULER_MAX_LOG - RULER_MIN_LOG);
+        let closest = SPECIMEN_SCALES[0], minDiff = Infinity;
+        for (const s of SPECIMEN_SCALES) {
+          const diff = Math.abs(Math.log10(s.sizeNm) - clickedLog);
+          if (diff < minDiff) { minDiff = diff; closest = s; }
+        }
+        selectScale(closest.id);
+      }
+      track.addEventListener('pointerdown', (e) => { track.setPointerCapture(e.pointerId); pick(e); });
+      track.addEventListener('pointermove', (e) => { if (e.buttons === 1) pick(e); });
+      track.addEventListener('keydown', (e) => {
+        const i = SPECIMEN_SCALES.findIndex(s => s.id === state.selectedScaleId);
+        const step = (e.key === 'ArrowRight' || e.key === 'ArrowUp') ? 1 : (e.key === 'ArrowLeft' || e.key === 'ArrowDown') ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        selectScale(SPECIMEN_SCALES[Math.max(0, Math.min(SPECIMEN_SCALES.length - 1, i + step))].id);
+      });
+    })();
+
+    // Property filter buttons
+    document.querySelectorAll('[data-prop]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-prop]').forEach(b => b.classList.remove('on'));
+        btn.classList.add('on');
+        state.propFilter = btn.dataset.prop;
+        renderCodonReferencePanel();
+      });
+    });
+
+    // Search box
+    document.getElementById('codonSearchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderCodonReferencePanel();
+    });
+
+    // Apply codon/mutation to active variant
+    document.getElementById('applyToCurrentBtn').addEventListener('click', () => {
+      const variant = getActiveVariant();
+      const pos = state.selectedPos;
+      const targetRna = state.selectedCodon;
+      const aaChanged = applyCodonToVariant(variant, pos, targetRna);
+      renderAll();
+      if (aaChanged) {
+        showToast(`Applied ${WT_GB1_AA[pos - 1]}${pos}${CODON_MAP[targetRna].aa1} (${formatCodon(targetRna)}) — downstream Boltz & OpenMM nodes marked stale.`);
+      } else {
+        showToast(`Codon optimized pos ${pos} to ${formatCodon(targetRna)} (${CODON_MAP[targetRna].aa3}) — structure hash preserved.`);
+      }
+    });
+
+    // Reset active variant to its baseline
+    document.getElementById('resetVariantBtn').addEventListener('click', () => {
+      const variant = getActiveVariant();
+      if (variant.id === 'wt') variant.mutations = {};
+      else if (variant.id === 't2q') variant.mutations = { 2: { aa1: 'Q', rna: 'CAG' } };
+      else if (variant.id === 'l5v') variant.mutations = { 5: { aa1: 'V', rna: 'GUG' } };
+      else if (variant.id === 'd22a') variant.mutations = { 22: { aa1: 'A', rna: 'GCG' } };
+      else if (variant.id === 'f30y') variant.mutations = { 30: { aa1: 'Y', rna: 'UAC' } };
+      else variant.mutations = {};
+
+      variant.cacheState = variant.id === 'wt' ? 'fresh' : (variant.id === 'f30y' ? 'concept' : 'stale');
+      renderAll();
+      showToast(`Reset ${variant.name} to baseline construct.`);
+    });
+
+    // Add new point mutant from active residue + selected codon
+    const addPointMutantBtn = document.getElementById('addPointMutantBtn');
+    if (addPointMutantBtn) {
+      addPointMutantBtn.addEventListener('click', () => {
+        const pos = state.selectedPos;
+        const wtAa = WT_GB1_AA[pos - 1];
+        const targetEntry = CODON_MAP[state.selectedCodon];
+        const mutCode = targetEntry.aa1 === wtAa
+          ? `${wtAa}${pos}${wtAa} (${formatCodon(state.selectedCodon)} opt)`
+          : `${wtAa}${pos}${targetEntry.aa1}`;
+
+        const newId = 'mut_' + Date.now();
+        const newVariant = {
+          id: newId,
+          name: mutCode,
+          tag: targetEntry.aa1 === wtAa ? 'modeled' : 'planned',
+          cacheState: targetEntry.aa1 === wtAa ? 'fresh' : 'stale',
+          ddg: estimateDdg(wtAa, targetEntry.aa1, pos),
+          mutations: {
+            [pos]: { aa1: targetEntry.aa1, rna: state.selectedCodon }
+          }
+        };
+        state.variants.push(newVariant);
+        state.activeVariantId = newId;
+        renderAll();
+        showToast(`Created variant ${mutCode} and switched workspace context.`);
+      });
+    }
+
+    // Optimize all 56 codons for the selected host organism (silent optimization)
+    document.getElementById('optimizeAllCodonsBtn').addEventListener('click', () => {
+      const variant = getActiveVariant();
+      for (let pos = 1; pos <= 56; pos++) {
+        const cur = getResidueState(variant, pos);
+        const syns = getSynonymousCodons(cur.aa1);
+        const best = syns.reduce((a, b) => (b.freq[state.host] > a.freq[state.host] ? b : a), syns[0]);
+        if (best.rna === WT_GB1_CODONS[pos - 1]) {
+          delete variant.mutations[pos];
+        } else {
+          variant.mutations[pos] = { aa1: cur.aa1, rna: best.rna };
+        }
+      }
+      renderAll();
+      showToast(`Optimized all 56 codons for ${HOST_NAMES[state.host]} (mean CAI maximized, AA sequence unchanged).`);
+    });
+
+    // Recompute stale MD nodes button
+    document.getElementById('recomputeBtn').addEventListener('click', () => {
+      const variant = getActiveVariant();
+      if (variant.cacheState === 'fresh') {
+        showToast('All pipeline nodes are already fresh in cache.');
+        return;
+      }
+      variant.cacheState = 'fresh';
+      variant.tag = 'modeled';
+      renderAll();
+      showToast(`Mock only: the real tool would queue a Boltz prediction (Colab), then run OpenMM. Marked fresh for this demo.`);
+    });
+
+    // Full 4x4 Modal controls
+    const modal = document.getElementById('codonModal');
+    document.getElementById('openModalBtn').addEventListener('click', () => {
+      renderClassicModalTable();
+      modal.classList.add('open');
+    });
+    document.getElementById('closeModalBtn').addEventListener('click', () => {
+      modal.classList.remove('open');
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.remove('open');
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.classList.contains('open')) {
+        modal.classList.remove('open');
+      }
+    });
+
+    // Initial boot
+    renderAll();
+  </script>
+</body>
+</html>
