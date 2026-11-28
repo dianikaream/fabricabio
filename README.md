@@ -15,6 +15,7 @@ Milestone 0: Environment and scaffolding DONE
 • ☐ Create the Git repo in the Linux filesystem (~/projects), with ruff, pytest and pre-commit 
 • ☐ Set up the project layout: engine/, backends/, gui/, tests/ 
 • ☐ Run a trivial OpenMM simulation (a small peptide in water) as a smoke test 
+
 Milestone 1: Single-enzyme pipeline (headless) 
 • ☐ Define the Result(value, uncertainty, fidelity) type and the Feature graph with dirty-flag recomputation 
 • ☐ Add a content-hashed disk cache for node results 
@@ -25,6 +26,7 @@ Milestone 1: Single-enzyme pipeline (headless)
 • ☐ Pick a benchmark dataset (e.g. a ProteinGym or FireProtDB subset) and write a validation script comparing predictions against experiment 
 • ☐ Unit tests for graph invalidation, caching and the backend interfaces 
 Done when: one script goes from a mutation to a structure to MD to a stability estimate, with uncertainty, and accuracy against experimental data can be reported. 
+
 Milestone 2: Adaptive fidelity controller 
 • ☐ Define uncertainty signals (AlphaFold/Boltz confidence scores, ensemble disagreement, MD convergence metrics) 
 • ☐ Build a fast surrogate (start simple, e.g. gradient boosting on MD-derived features, before neural potentials) 
@@ -33,6 +35,7 @@ Milestone 2: Adaptive fidelity controller
 • ☐ Active-learning loop: spend MD compute where uncertainty is highest, then retrain the surrogate 
 • ☐ Calibration checks: do reported uncertainties actually match observed errors? 
 Done when: compute savings at fixed accuracy can be shown compared with running full MD on everything. 
+
 Milestone 3: Pathway and cell level 
 • ☐ Add a metabolic-network node (flux balance analysis, e.g. COBRApy) 
 • ☐ Propagate enzyme-level uncertainty into flux predictions 
@@ -40,6 +43,7 @@ Milestone 3: Pathway and cell level
 • ☐ Sensitivity analysis: which molecular parameters most affect pathway outcomes? 
 • ☐ Compare predictions against published experimental data 
 Done when: a mutation's effect propagates from molecule to pathway with an honest error bar. 
+
 Milestone 4: CAD-style interface 
 • ☐ PySide6 main window: feature tree panel, 3D viewport, properties editor 
 • ☐ PyVista viewport rendering structures, colored by confidence or uncertainty 
@@ -48,12 +52,14 @@ Milestone 4: CAD-style interface
 • ☐ Save/load project files 
 • ☐ Job manager for long-running local and remote simulations, with progress and cancellation 
 Done when: a non-programmer can load a sequence, edit it, run a study and read the results visually. 
+
 Milestone 5: Scale-up and hardening 
 • ☐ Multi-protein assemblies and membrane systems (coarse-grained level) 
 • ☐ Genome-level editing features and interoperability (SBOL) 
 • ☐ Performance profiling and hardware upgrade or cloud-scaling decisions 
 • ☐ Documentation and a reproducible benchmark suite 
 • ☐ Review the safety and biosecurity implications of what the tool can design before sharing it publicly 
+
 Milestone 6: Case study — logical model of RA resistance in APL
 [ ] Add a logical-network node type: Boolean or multivalued models imported from SBML-qual, with parameters (initial states, perturbations) as node inputs
 [ ] Set up the CoLoMoTo toolchain (GINsim, bioLQM, MaBoSS) in WSL2, possibly in a separate conda environment, and wrap it behind a backend interface like the structure backends
