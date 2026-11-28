@@ -19,3 +19,5 @@ print("run:", r.meta["run"])
 print("convergence:", {k: round(v, 3) for k, v in r.meta["convergence"].items()})
 rmsf = r.value.rmsf_angstrom
 print("RMSF (A), first 5 and last 5 residues:", [round(x, 2) for x in rmsf[:5]], [round(x, 2) for x in rmsf[-5:]])
+ranked = sorted(range(len(rmsf)), key=lambda i: -rmsf[i])[:8]
+print("most flexible residues (1-based):", [(i + 1, round(rmsf[i], 2)) for i in ranked])

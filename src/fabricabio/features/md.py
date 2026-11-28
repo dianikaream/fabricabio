@@ -35,6 +35,10 @@ class MDData:
     mean_rmsf: float
     production_ps: float
     backend: str
+    # Backbone N-H generalized order parameters per residue (1 = rigid), or None
+    # for a residue with no amide H, or for the whole field if the backend
+    # supplied no N-H data. Compare with experiment via the validation harness.
+    s2_nh: tuple[float | None, ...] | None = None
 
 
 def _backend_identity(backend: MDBackend) -> dict[str, Any]:
@@ -74,7 +78,15 @@ def md_feature(
                 f"for a {n_residues}-residue structure"
             )
 
-        metrics = analyze(frames, settings.production_ps)
+        for label, array in (("amide_n", trajectory.amide_n), ("amide_h", trajectory.amide_h)):
+            if array is not None and np.shape(array) != frames.shape:
+                raise ValueError(
+                    f"backend {backend.name!r} returned {label} of shape {np.shape(array)}, "
+                    f"expected {frames.shape}"
+                )
+        amide_n = None if trajectory.amide_n is None else np.asarray(trajectory.amide_n, dtype=float)
+        amide_h = None if trajectory.amide_h is None else np.asarray(trajectory.amide_h, dtype=float)
+        metrics = analyze(frames, settings.production_ps, amide_n, amide_h)
         data = MDData(
             sequence_id=structure_data.sequence_id,
             n_residues=n_residues,
@@ -85,7 +97,15 @@ def md_feature(
             mean_rmsf=metrics.mean_rmsf,
             production_ps=settings.production_ps,
             backend=backend.name,
+            s2_nh=metrics.s2,
         )
+        convergence = {
+            "split_half_rmsf_change": metrics.d_rmsf,
+            "split_half_rmsd_change": metrics.d_rmsd,
+            "md_uncertainty": metrics.uncertainty,
+        }
+        if metrics.d_s2 is not None:
+            convergence["split_half_s2_change"] = metrics.d_s2
         return Result(
             value=data,
             uncertainty=max(parent.uncertainty, metrics.uncertainty),
@@ -94,11 +114,7 @@ def md_feature(
                 "backend": _backend_identity(backend),
                 "settings": settings.to_params(),
                 "run": dict(trajectory.meta),
-                "convergence": {
-                    "split_half_rmsf_change": metrics.d_rmsf,
-                    "split_half_rmsd_change": metrics.d_rmsd,
-                    "md_uncertainty": metrics.uncertainty,
-                },
+                "convergence": convergence,
             },
         )
 

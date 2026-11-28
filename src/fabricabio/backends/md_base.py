@@ -60,16 +60,21 @@ class MDSettings:
 
 @dataclass
 class Trajectory:
-    """C-alpha positions over the production run.
+    """Positions over the production run.
 
-    ca_angstrom: shape (frames, residues, 3), in angstroms.
+    ca_angstrom: C-alpha positions, shape (frames, residues, 3), in angstroms.
     time_ps: shape (frames,), time since the start of production.
     meta: run details (platform, speed, software versions, ...). Provenance only.
+    amide_n, amide_h: optional backbone amide nitrogen and hydrogen positions,
+        same shape as ca_angstrom, NaN for residues with no amide hydrogen
+        (proline, and the N-terminal residue). Needed for N-H order parameters.
     """
 
     ca_angstrom: np.ndarray
     time_ps: np.ndarray
     meta: dict[str, Any] = field(default_factory=dict)
+    amide_n: np.ndarray | None = None
+    amide_h: np.ndarray | None = None
 
 
 class MDBackend(Protocol):

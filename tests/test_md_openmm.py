@@ -9,6 +9,7 @@ Expect a minute or two: most of the time is system setup, not the 20 ps run.
 import os
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from fabricabio.backends.folder import FolderStructureBackend
@@ -40,6 +41,9 @@ def test_openmm_runs_on_the_gb1_structure():
 
     assert trajectory.ca_angstrom.shape == (4, len(GB1), 3)
     assert trajectory.ca_angstrom.max() < 1e4  # finite and sane
+    assert trajectory.amide_n.shape == trajectory.amide_h.shape == (4, len(GB1), 3)
+    has_amide = np.isfinite(trajectory.amide_h[0]).all(axis=1)
+    assert has_amide.sum() >= len(GB1) - 3  # all but the N-terminus (and any prolines)
     print("\nplatform:", trajectory.meta["platform"], "| atoms:", trajectory.meta["n_atoms"])
     print("speed:", trajectory.meta["ns_per_day"], "ns/day (very rough: the run is tiny)")
 
@@ -54,4 +58,7 @@ def test_openmm_through_the_graph():
     assert result.fidelity == "openmm-amber14"
     assert len(result.value.rmsf_angstrom) == len(GB1)
     assert 0.0 <= result.uncertainty <= 1.0
+    s2 = [v for v in result.value.s2_nh if v is not None]
+    assert len(s2) >= len(GB1) - 3 and all(0.0 <= v <= 1.0 for v in s2)
+    print("mean N-H S2:", round(sum(s2) / len(s2), 2), "(a 20 ps run, so expect values near 1)")
     print("\nmean RMSF (A):", round(result.value.mean_rmsf, 2), "| uncertainty:", round(result.uncertainty, 2))

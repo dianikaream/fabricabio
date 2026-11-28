@@ -96,18 +96,34 @@ class OpenMMBackend:
                 f"{n_protein_residues} residues (non-standard residues?)"
             )
 
-        frames = []
+        # Backbone amide N and H, for N-H order parameters. Residues without an
+        # atom named "H" (proline, the N-terminal residue) are recorded as NaN.
+        residues = list(modeller.topology.residues())[:n_protein_residues]
+        n_index = [next((a.index for a in r.atoms() if a.name == "N"), -1) for r in residues]
+        h_index = [next((a.index for a in r.atoms() if a.name == "H"), -1) for r in residues]
+        has_amide = np.array([n >= 0 and h >= 0 for n, h in zip(n_index, h_index)])
+        n_index, h_index = np.array(n_index), np.array(h_index)
+
+        frames, amide_n, amide_h = [], [], []
         started = time.perf_counter()
         for _ in range(settings.n_frames):
             simulation.step(settings.steps_per_frame)
             state = simulation.context.getState(getPositions=True)
-            positions = state.getPositions(asNumpy=True).value_in_unit(unit.angstrom)
-            frames.append(np.asarray(positions)[ca_indices])
+            positions = np.asarray(state.getPositions(asNumpy=True).value_in_unit(unit.angstrom))
+            frames.append(positions[ca_indices])
+            n_frame = np.full((n_protein_residues, 3), np.nan)
+            h_frame = np.full((n_protein_residues, 3), np.nan)
+            n_frame[has_amide] = positions[n_index[has_amide]]
+            h_frame[has_amide] = positions[h_index[has_amide]]
+            amide_n.append(n_frame)
+            amide_h.append(h_frame)
         wall = time.perf_counter() - started
 
         production_ns = settings.production_ps / 1000.0
         return Trajectory(
             ca_angstrom=np.stack(frames),
+            amide_n=np.stack(amide_n),
+            amide_h=np.stack(amide_h),
             time_ps=settings.report_interval_ps * np.arange(1, settings.n_frames + 1),
             meta={
                 "platform": platform_name,

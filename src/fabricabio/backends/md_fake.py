@@ -32,14 +32,26 @@ class FakeMDBackend:
     name = "fake-md"
     version = "1"
 
-    def __init__(self, noise: float = 0.5, drift: float = 0.0, seed: int = 0) -> None:
+    def __init__(
+        self,
+        noise: float = 0.5,
+        drift: float = 0.0,
+        seed: int = 0,
+        nh_wobble: float | list[float] | np.ndarray | None = None,
+    ) -> None:
         """noise: per-coordinate jitter in angstroms. drift: total per-residue
-        wander over the run in angstroms (0 = a perfectly stable run)."""
-        self.noise, self.drift, self.seed = noise, drift, seed
+        wander over the run in angstroms (0 = a perfectly stable run).
+        nh_wobble: None for no N-H data; otherwise the random wobble applied to
+        each N-H direction (a number, or one per residue). Small wobble w gives
+        S2 close to (1 - 3 w^2)^2."""
+        self.noise, self.drift, self.seed, self.nh_wobble = noise, drift, seed, nh_wobble
         self.calls: list[str] = []  # PDB texts run, so tests can count work
 
     def config(self) -> dict[str, Any]:
-        return {"noise": self.noise, "drift": self.drift, "seed": self.seed}
+        wobble = self.nh_wobble
+        if wobble is not None:
+            wobble = np.asarray(wobble, dtype=float).round(4).tolist()
+        return {"noise": self.noise, "drift": self.drift, "seed": self.seed, "nh_wobble": wobble}
 
     def run(self, pdb: str, settings: MDSettings) -> Trajectory:
         settings.validate()
@@ -58,4 +70,14 @@ class FakeMDBackend:
             + self.drift * progress * directions[None]
         )
         times = settings.report_interval_ps * np.arange(1, n_frames + 1)
-        return Trajectory(frames, times, meta={"fake": True})
+
+        amide_n = amide_h = None
+        if self.nh_wobble is not None:
+            sigma = np.broadcast_to(np.asarray(self.nh_wobble, dtype=float), (n_res,))
+            direction = rng.normal(size=(n_res, 3))
+            direction /= np.linalg.norm(direction, axis=1, keepdims=True)
+            vectors = direction[None] + sigma[None, :, None] * rng.normal(size=(n_frames, n_res, 3))
+            vectors /= np.linalg.norm(vectors, axis=2, keepdims=True)
+            amide_n = frames + np.array([1.2, 0.4, 0.0])[None, None, :]
+            amide_h = amide_n + 1.01 * vectors
+        return Trajectory(frames, times, meta={"fake": True}, amide_n=amide_n, amide_h=amide_h)

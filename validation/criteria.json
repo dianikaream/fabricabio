@@ -1,0 +1,6 @@
+{
+  "note": "EDIT THESE BEFORE YOU RUN ANYTHING, then commit. They are placeholders chosen without looking at any results. Deciding afterwards defeats the point.",
+  "min_spearman": 0.5,
+  "min_improvement_over_baseline": 0.05,
+  "min_seeds": 3
+}

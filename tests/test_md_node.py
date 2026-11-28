@@ -8,6 +8,7 @@ from fabricabio.engine import DiskCache, Feature, Result
 from fabricabio.features import mutation_feature, sequence_feature
 from fabricabio.features.md import md_feature
 from fabricabio.features.structure import structure_feature
+from fabricabio.validation.metrics import spearman
 
 PROTEIN = "MKTAYIAKQRMKTAYIAKQR"  # 20 residues
 SETTINGS = MDSettings(production_ps=200, report_interval_ps=5)  # 40 frames
@@ -150,3 +151,49 @@ def test_md_results_cache_to_disk(tmp_path):
     second = build(md_backend=second_md, structure_backend=second_structure)[2].evaluate(cache)
     assert second_md.calls == [] and second_structure.calls == []  # nothing recomputed
     assert second == first
+
+
+# -- N-H order parameters ---------------------------------------------------------------
+
+
+def test_nh_order_parameters_flow_through_the_node():
+    result = build(md_backend=FakeMDBackend(noise=0.05, nh_wobble=0.1))[2].evaluate()
+    s2 = result.value.s2_nh
+    assert len(s2) == len(PROTEIN)
+    assert all(0.85 < v <= 1.0 for v in s2)
+    assert "split_half_s2_change" in result.meta["convergence"]
+
+
+def test_order_parameters_follow_a_per_residue_wobble_profile():
+    wobble = np.linspace(0.05, 0.4, len(PROTEIN))
+    s2 = build(md_backend=FakeMDBackend(noise=0.05, nh_wobble=wobble))[2].evaluate().value.s2_nh
+    assert spearman(wobble, [-v for v in s2]) > 0.9
+
+
+def test_no_nh_data_means_no_order_parameters():
+    result = build()[2].evaluate()
+    assert result.value.s2_nh is None
+    assert "split_half_s2_change" not in result.meta["convergence"]
+
+
+def test_wobble_setting_is_part_of_the_cache_key():
+    plain = build(md_backend=FakeMDBackend())[2].key()
+    assert build(md_backend=FakeMDBackend(nh_wobble=0.1))[2].key() != plain
+    assert build(md_backend=FakeMDBackend(nh_wobble=0.2))[2].key() != build(md_backend=FakeMDBackend(nh_wobble=0.1))[2].key()
+
+
+def test_mismatched_amide_arrays_are_rejected():
+    class BadAmide:
+        name = "bad-amide"
+        version = "1"
+
+        def config(self):
+            return {}
+
+        def run(self, pdb, settings):
+            frames = np.zeros((40, len(PROTEIN), 3))
+            return Trajectory(frames + np.random.default_rng(0).normal(size=frames.shape),
+                              np.arange(40.0), amide_n=np.zeros((40, 3, 3)), amide_h=np.zeros((40, 3, 3)))
+
+    with pytest.raises(ValueError):
+        build(md_backend=BadAmide())[2].evaluate()

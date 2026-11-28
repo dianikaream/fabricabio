@@ -1,0 +1,2 @@
+label,seeds,residues_compared,spearman_of_mean,ci_low,ci_high,spearman_min_seed,spearman_max_seed,mean_uncertainty
+amber14-baseline,3,56,0.436,0.203,0.616,0.407,0.461,0.490

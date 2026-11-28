@@ -7,8 +7,11 @@ from fabricabio.features.md_analysis import (
     analyze,
     convergence_uncertainty,
     kabsch_align,
+    kabsch_rotation,
+    order_parameters,
     rmsd,
 )
+from fabricabio.validation.metrics import spearman
 
 
 def helix(n=20):
@@ -102,3 +105,121 @@ def test_analyze_rejects_bad_input():
         analyze(noisy_frames(n_frames=3), production_ps=100)
     with pytest.raises(ValueError):
         analyze(np.zeros((10, 5)), production_ps=100)
+
+
+# -- N-H order parameters ------------------------------------------------------------
+
+
+def random_rotation(rng):
+    q = rng.normal(size=4)
+    w, x, y, z = q / np.linalg.norm(q)
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])  # fmt: skip
+
+
+def static_ca(n_frames, jitter=0.01, seed=0):
+    rng = np.random.default_rng(seed)
+    return helix()[None] + rng.normal(0.0, jitter, size=(n_frames, 20, 3))
+
+
+def amide_atoms(ca, sigma, seed=1):
+    """N and H positions: N sits at a fixed offset from CA; the N-H direction
+    wobbles randomly by `sigma` per residue (a number, or an array shaped to
+    broadcast against (frames, residues, 1))."""
+    rng = np.random.default_rng(seed)
+    n_frames, n_res, _ = ca.shape
+    direction = rng.normal(size=(n_res, 3))
+    direction /= np.linalg.norm(direction, axis=1, keepdims=True)
+    vectors = direction[None] + sigma * rng.normal(size=(n_frames, n_res, 3))
+    vectors /= np.linalg.norm(vectors, axis=2, keepdims=True)
+    n = ca + np.array([1.2, 0.4, 0.0])
+    return n, n + 1.01 * vectors
+
+
+def test_kabsch_rotation_recovers_a_known_rotation():
+    base = helix()
+    moved = base @ rotation_z(70).T + np.array([4.0, 1.0, -2.0])
+    assert np.allclose(kabsch_rotation(moved, base), rotation_z(70).T)
+
+
+def test_order_parameter_of_a_fixed_direction_is_one():
+    units = np.tile(np.array([0.0, 0.6, 0.8]), (50, 4, 1))
+    assert np.allclose(order_parameters(units), 1.0)
+
+
+def test_order_parameter_of_isotropic_motion_is_near_zero():
+    rng = np.random.default_rng(0)
+    units = rng.normal(size=(20000, 3, 3))
+    units /= np.linalg.norm(units, axis=2, keepdims=True)
+    assert np.all(order_parameters(units) < 0.05)
+
+
+def test_order_parameter_matches_the_small_wobble_formula():
+    # For a small isotropic wobble w, S2 is about (1 - 3 w^2)^2: 0.941 at w = 0.1.
+    rng = np.random.default_rng(0)
+    direction = np.array([0.3, -0.5, 0.8]) / np.linalg.norm([0.3, -0.5, 0.8])
+    units = direction + 0.1 * rng.normal(size=(20000, 1, 3))
+    units /= np.linalg.norm(units, axis=2, keepdims=True)
+    assert order_parameters(units)[0] == pytest.approx(0.941, abs=0.01)
+
+
+def test_nh_order_parameters_ignore_overall_tumbling():
+    # Every frame is the same structure under a different random rotation and
+    # shift. Nothing moves internally, so every S2 must be 1.
+    rng = np.random.default_rng(5)
+    ca = static_ca(300, jitter=0.0)
+    n, h = amide_atoms(ca, sigma=0.0)
+    for t in range(len(ca)):
+        rotation, shift = random_rotation(rng), rng.normal(size=3) * 10
+        ca[t], n[t], h[t] = ca[t] @ rotation.T + shift, n[t] @ rotation.T + shift, h[t] @ rotation.T + shift
+    metrics = analyze(ca, production_ps=1000, amide_n=n, amide_h=h)
+    assert min(metrics.s2) > 0.999
+
+
+def test_analyze_reports_s2_that_tracks_the_wobble_profile():
+    sigma = np.linspace(0.02, 0.4, 20)
+    ca = static_ca(3000)
+    n, h = amide_atoms(ca, sigma[None, :, None])
+    metrics = analyze(ca, production_ps=1000, amide_n=n, amide_h=h)
+    assert len(metrics.s2) == 20
+    assert spearman(sigma, [-x for x in metrics.s2]) > 0.95
+    assert metrics.s2[0] > 0.95 and metrics.s2[-1] < 0.6
+
+
+def test_residues_without_an_amide_hydrogen_get_no_order_parameter():
+    ca = static_ca(400)
+    n, h = amide_atoms(ca, 0.1)
+    n[:, 3], h[:, 3] = np.nan, np.nan
+    metrics = analyze(ca, production_ps=1000, amide_n=n, amide_h=h)
+    assert metrics.s2[3] is None
+    assert all(v is not None for i, v in enumerate(metrics.s2) if i != 3)
+
+
+def test_unconverged_order_parameters_raise_the_uncertainty():
+    ca = static_ca(2000)
+    steady_n, steady_h = amide_atoms(ca, 0.1)
+    # Wobble that grows steadily through the run: first half stiffer than second.
+    growing = (0.02 + 0.5 * np.arange(2000) / 2000)[:, None, None]
+    drifting_n, drifting_h = amide_atoms(ca, growing)
+
+    steady = analyze(ca, 1000, steady_n, steady_h)
+    drifting = analyze(ca, 1000, drifting_n, drifting_h)
+    assert drifting.d_s2 > 3 * steady.d_s2
+    assert drifting.uncertainty >= min(1.0, drifting.d_s2)
+
+
+def test_without_amide_data_there_is_no_s2():
+    metrics = analyze(noisy_frames(), production_ps=1000)
+    assert metrics.s2 is None and metrics.d_s2 is None
+
+
+def test_analyze_rejects_inconsistent_amide_arrays():
+    ca = static_ca(50)
+    n, h = amide_atoms(ca, 0.1)
+    with pytest.raises(ValueError):
+        analyze(ca, 1000, amide_n=n, amide_h=None)
+    with pytest.raises(ValueError):
+        analyze(ca, 1000, amide_n=n[:10], amide_h=h[:10])
