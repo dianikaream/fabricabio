@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import warnings
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -111,7 +112,11 @@ class Feature:
                     f"compute for {self.name!r} must return Result, got {type(result).__name__}"
                 )
             if cache is not None:
-                cache.put(self.key(), result)
+                try:
+                    cache.put(self.key(), result)
+                except (TypeError, ValueError) as error:
+                    # Never lose a computed result because it cannot be cached.
+                    warnings.warn(f"result of {self.name!r} was not cached: {error}", stacklevel=2)
 
         self._result = result
         return result

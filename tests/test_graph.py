@@ -160,8 +160,7 @@ def test_corrupt_cache_entry_is_recomputed(tmp_path):
     a = make_node("a", calls, params={"x": 1})
     a.evaluate(cache)
 
-    path = cache._path(a.key())
-    path.write_bytes(b"not a pickle")
+    cache._manifest_path(a.key()).write_text("{ this is not valid json")
 
     calls.clear()
     fresh = make_node("a", calls, params={"x": 1})
