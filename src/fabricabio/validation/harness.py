@@ -127,6 +127,32 @@ def evaluate_condition(
     )
 
 
+@dataclass(frozen=True)
+class ProfileScore:
+    """Agreement of one precomputed profile (no simulation, so no seeds)."""
+
+    label: str
+    n_compared: int
+    spearman: float
+    ci_low: float  # bootstrap interval over residues
+    ci_high: float
+
+
+def score_profile(
+    label: str, profile, reference: Reference, reference_offset: int = 0
+) -> ProfileScore:
+    """Score a per-residue flexibility profile (higher = more flexible) against a
+    reference. Residues with NaN in the profile are dropped."""
+    values = np.asarray(profile, dtype=float)
+    indices, reference_scores = reference.align(len(values), reference_offset)
+    usable = np.isfinite(values[indices])
+    x, y = values[indices][usable], reference_scores[usable]
+    if len(x) < 10:
+        raise ValueError(f"only {len(x)} residues have both profile and reference data")
+    low, high = bootstrap_ci(x, y)
+    return ProfileScore(label, len(x), spearman(x, y), low, high)
+
+
 # -- pre-registered criteria -----------------------------------------------------
 
 

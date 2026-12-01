@@ -16,6 +16,7 @@ from fabricabio.validation.harness import (
     evaluate_condition,
     judge,
     write_residue_csv,
+    score_profile,
     write_summary_csv,
 )
 from fabricabio.validation.reference import Reference
@@ -200,3 +201,23 @@ def test_unknown_observable_is_rejected():
     with pytest.raises(ValueError):
         evaluate_condition(make_fold(), Condition("c", ProfileMD(PROFILE), SETTINGS),
                            make_reference(), [0], progress=None, observable="vibes")
+
+
+# -- scoring a precomputed profile (e.g. from the GNM) ---------------------------------
+
+
+def test_score_profile_matches_a_monotonic_reference():
+    score = score_profile("gnm", PROFILE, make_reference(noise=0.0))
+    assert score.n_compared == 20
+    assert score.spearman == pytest.approx(1.0)
+    assert score.ci_low <= score.spearman <= score.ci_high
+
+
+def test_score_profile_detects_an_inverted_profile():
+    assert score_profile("gnm", PROFILE[::-1], make_reference(noise=0.0)).spearman == pytest.approx(-1.0)
+
+
+def test_score_profile_drops_nan_residues():
+    profile = PROFILE.copy()
+    profile[[2, 7]] = np.nan
+    assert score_profile("gnm", profile, make_reference()).n_compared == 18
