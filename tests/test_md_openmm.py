@@ -62,3 +62,31 @@ def test_openmm_through_the_graph():
     assert len(s2) >= len(GB1) - 3 and all(0.0 <= v <= 1.0 for v in s2)
     print("mean N-H S2:", round(sum(s2) / len(s2), 2), "(a 20 ps run, so expect values near 1)")
     print("\nmean RMSF (A):", round(result.value.mean_rmsf, 2), "| uncertainty:", round(result.uncertainty, 2))
+
+
+def test_openmm_resumes_after_an_interruption(tmp_path):
+    require_real_md()
+    pdb = FolderStructureBackend(PREDICTIONS).predict(GB1, "protein").pdb
+
+    first = OpenMMBackend(checkpoint_dir=tmp_path, checkpoint_every=2)
+    first._crash_after_frames = 3  # die after frame 3; the last save was at frame 2
+    with pytest.raises(RuntimeError):
+        first.run(pdb, QUICK)
+
+    (folder,) = [p for p in tmp_path.iterdir() if p.is_dir()]
+    with np.load(folder / "frames.npz") as saved:
+        saved_ca = saved["ca"][:2]
+
+    second = OpenMMBackend(checkpoint_dir=tmp_path, checkpoint_every=2)
+    trajectory = second.run(pdb, QUICK)
+
+    assert trajectory.meta["resumed_from_frame"] == 2
+    assert trajectory.ca_angstrom.shape == (4, len(GB1), 3)
+    assert np.array_equal(trajectory.ca_angstrom[:2], saved_ca)  # the saved frames were kept
+    assert np.isfinite(trajectory.ca_angstrom).all()
+    print("\nresumed from frame", trajectory.meta["resumed_from_frame"], "on", trajectory.meta["platform"])
+
+    # A finished run is recoverable from its checkpoint without simulating again.
+    again = OpenMMBackend(checkpoint_dir=tmp_path, checkpoint_every=2).run(pdb, QUICK)
+    assert again.meta["resumed_from_frame"] == 4
+    assert np.array_equal(again.ca_angstrom, trajectory.ca_angstrom)

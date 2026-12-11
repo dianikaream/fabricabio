@@ -51,6 +51,11 @@ def main() -> None:
     parser.add_argument("--criteria", default="validation/criteria.json")
     parser.add_argument("--predictions", default="predictions")
     parser.add_argument("--out", default="validation/results")
+    parser.add_argument("--cache", default="cache", help="folder for cached results (e.g. on Google Drive in Colab)")
+    parser.add_argument("--checkpoint-every", type=int, default=50,
+                        help="frames between checkpoint saves (use ~200 for 100 ns runs; each save rewrites the frames file)")
+    parser.add_argument("--checkpoint-dir", default=None,
+                        help="if set, long MD runs save progress here and resume after an interruption")
     args = parser.parse_args()
 
     if args.reference_pdb:
@@ -58,13 +63,13 @@ def main() -> None:
     else:
         reference = reference_from_csv(args.reference_csv, "order_parameter_s2")
 
-    cache = DiskCache("cache")
+    cache = DiskCache(args.cache)
     wt = sequence_feature("gb1", GB1, "protein")
     fold = structure_feature("fold", wt, FolderStructureBackend(args.predictions))
 
     baseline = Condition(
         "amber14-baseline",
-        OpenMMBackend(),
+        OpenMMBackend(checkpoint_dir=args.checkpoint_dir, checkpoint_every=args.checkpoint_every),
         MDSettings(production_ps=args.production_ps, equilibration_ps=args.equilibration_ps),
     )
     result = evaluate_condition(
