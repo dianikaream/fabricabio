@@ -54,10 +54,20 @@ Milestone 4: CAD-style interface
 • ☐ PySide6 main window: feature tree panel, 3D viewport, properties editor 
 • ☐ PyVista viewport rendering structures, colored by confidence or uncertainty 
 • ☐ Click-to-refine: select a region and spawn a higher-fidelity study 
-• ☐ Undo/redo and edit history (a command pattern on the feature tree) 
-• ☐ Save/load project files 
+• ☑ Undo/redo and edit history (a command pattern on the feature tree) 
+• ☑ Save/load project files 
 • ☐ Job manager for long-running local and remote simulations, with progress and cancellation 
 Done when: a non-programmer can load a sequence, edit it, run a study and read the results visually. 
+
+Milestone 4 status (branch design-layer, Dec 2026): first slice of the design layer, built as a local web workspace instead of PySide6/PyVista for now (works from WSL2 in any Windows browser, no X server needed). The design model is front-end independent, so a PySide6 window can sit on the same session later.
+- Design documents: designs/*.json (schema fabricabio.design/1): target sequence, structure source, variants (mutations), MD and stability settings. src/fabricabio/design/.
+- Lazy by construction: editing, undo/redo, preview and viewing never call a backend. Each node shows computed / cached / stale / not computed / error; only Run (all, or the selected node) computes, and only the nodes that are not already in memory or the disk cache.
+- Workspace (src/fabricabio/gui/): feature tree with status chips and value +/- uncertainty, edit history, 3Dmol.js viewport (vendored, BSD-3) colored by pLDDT, RMSF or mutations, MD snapshot animation, sequence strip (click a residue to start a mutation), property editors, run log.
+- Still open: click-to-refine, a real job manager (runs are in-process; "stop" only takes effect between nodes), full trajectories for animation (only the saved snapshots play), PySide6 shell if still wanted.
+
+Design workspace (local web UI)
+    .venv/bin/python -m fabricabio.gui designs/gb1_demo.json      # then open http://127.0.0.1:8765
+designs/gb1_demo.json uses the stored GB1 Boltz structure with FAKE mutant/MD/stability backends (instant, no physics, labelled as such); designs/gb1_t25a.json is the real Milestone 1 chain (OpenMM + LRA, same settings and cache keys as scripts/run_gb1_stability.py), so pressing Run there starts real MD. Options: --port, --cache, --threads, --root. Nothing computes until you press Run.
 
 Milestone 5: Scale-up and hardening 
 • ☐ Multi-protein assemblies and membrane systems (coarse-grained level) 

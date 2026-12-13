@@ -1,0 +1,49 @@
+{
+  "schema": "fabricabio.design/1",
+  "name": "GB1 demo (fake backends)",
+  "description": "Instant demo: real stored Boltz structure for GB1, but FAKE mutant builder, MD and stability (no physics). Use gb1_t25a.json for real calculations.",
+  "target": {
+    "name": "gb1",
+    "sequence": "MTYKLILNGKTLKGETTTEAVDAATAEKVFKQYANDNGVDGEWTYDDATKTFTVTE",
+    "molecule": "protein"
+  },
+  "structure": {
+    "backend": "folder",
+    "root": "predictions",
+    "label": "boltz-colab",
+    "seed": 0,
+    "mutant_builder": "fake"
+  },
+  "variants": [
+    {
+      "name": "T25A",
+      "mutations": [
+        "T25A"
+      ]
+    },
+    {
+      "name": "L5A",
+      "mutations": [
+        "L5A"
+      ]
+    }
+  ],
+  "md": {
+    "enabled": true,
+    "backend": "fake",
+    "solvent": "implicit",
+    "equilibration_ps": 2,
+    "production_ps": 8,
+    "report_interval_ps": 1,
+    "timestep_fs": 2,
+    "temperature_k": 300,
+    "seed": 0,
+    "snapshots": 8
+  },
+  "stability": {
+    "enabled": true,
+    "estimator": "fake",
+    "frames": 4,
+    "calibration": null
+  }
+}

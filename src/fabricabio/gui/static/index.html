@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FabricaBio · Design workspace</title>
+<link rel="stylesheet" href="/static/style.css" />
+<script src="/static/vendor/3Dmol-min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">◆</span> FabricaBio <span class="muted">design</span></div>
+  <input id="designName" class="name-input" title="Design name" />
+  <select id="fileSelect" title="Open a design file"></select>
+  <button class="btn" id="saveBtn" title="Save the design file">Save</button>
+  <span id="fileState" class="muted small"></span>
+  <span class="sep"></span>
+  <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+  <button class="btn" id="redoBtn" title="Redo (Ctrl+Y)">↷ Redo</button>
+  <span class="sep"></span>
+  <div class="seg-group" role="group" aria-label="View mode">
+    <button class="seg on" data-mode="auto" title="Show results where computed, preview elsewhere">Results</button>
+    <button class="seg" data-mode="preview" title="Instant template view, no physics">Preview</button>
+  </div>
+  <span class="spacer"></span>
+  <span id="runPill" class="pill idle">idle</span>
+  <button class="btn" id="runSelBtn" title="Compute the selected node and what it needs">Run selected</button>
+  <button class="btn primary" id="runAllBtn" title="Compute every stale / not computed node">▶ Run all</button>
+  <button class="btn danger" id="cancelBtn" hidden>Stop after current node</button>
+</header>
+
+<main class="grid">
+  <aside class="col">
+    <section class="panel grow">
+      <div class="panel-h">Feature tree <span class="muted small" id="treeCount"></span></div>
+      <div id="tree" class="tree"></div>
+    </section>
+    <section class="panel hist">
+      <div class="panel-h">History</div>
+      <ol id="history" class="history"></ol>
+    </section>
+  </aside>
+
+  <section class="col center">
+    <div class="toolbar">
+      <span class="muted small">Colour by</span>
+      <button class="seg on" data-color="plddt">Confidence (pLDDT)</button>
+      <button class="seg" data-color="rmsf">Flexibility (RMSF)</button>
+      <button class="seg" data-color="mutations">Mutations</button>
+      <span class="spacer"></span>
+      <span id="crumb" class="muted small"></span>
+    </div>
+    <div class="viewport-wrap">
+      <div id="viewport"></div>
+      <div id="banner" class="banner"></div>
+      <div id="legend" class="legend"></div>
+    </div>
+    <div class="anim">
+      <button class="btn" id="playBtn" disabled>▶ Play</button>
+      <input type="range" id="frameSlider" min="0" max="0" value="0" disabled />
+      <span id="frameLabel" class="muted small">no trajectory — run MD to animate</span>
+    </div>
+    <div class="seqstrip-wrap">
+      <div class="panel-h small">Sequence <span class="muted small">click a residue to start a mutation</span></div>
+      <div id="seqstrip" class="seqstrip"></div>
+    </div>
+  </section>
+
+  <aside class="col">
+    <section class="panel" id="nodePanel">
+      <div class="panel-h">Selected node</div>
+      <div id="nodeCard" class="pad muted">Select a node in the feature tree.</div>
+    </section>
+    <section class="panel">
+      <div class="panel-h">Target</div>
+      <div class="pad form">
+        <label>Name <input id="tName" /></label>
+        <label>Molecule <select id="tMol"><option>protein</option><option>dna</option><option>rna</option></select></label>
+        <label>Sequence <textarea id="tSeq" rows="3" spellcheck="false"></textarea></label>
+        <button class="btn" id="tApply">Apply target</button>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h">Variant</div>
+      <div class="pad form">
+        <label>Name <input id="vName" placeholder="e.g. T25A" /></label>
+        <label>Mutations <input id="vMuts" placeholder="T25A, L5A" spellcheck="false" /></label>
+        <div class="row">
+          <button class="btn" id="vAdd">Add variant</button>
+          <button class="btn" id="vUpdate" disabled>Update selected</button>
+          <button class="btn danger" id="vRemove" disabled>Remove</button>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h">Analyses</div>
+      <div class="pad form" id="analysisForm">
+        <div class="subh">Structure</div>
+        <label>Backend <select data-sec="structure" data-k="backend"><option value="folder">stored Boltz predictions</option><option value="fake">fake helix (demo)</option></select></label>
+        <label>Mutant builder <select data-sec="structure" data-k="mutant_builder"><option value="pdbfixer">PDBFixer rebuild</option><option value="fake">fake rename (demo)</option></select></label>
+        <div class="subh">Molecular dynamics <label class="inline"><input type="checkbox" data-sec="md" data-k="enabled" /> on</label></div>
+        <label>Backend <select data-sec="md" data-k="backend"><option value="openmm">OpenMM</option><option value="fake">fake jitter (demo)</option></select></label>
+        <label>Solvent <select data-sec="md" data-k="solvent"><option>implicit</option><option>explicit</option></select></label>
+        <label>Production ps <input type="number" step="any" data-sec="md" data-k="production_ps" /></label>
+        <label>Equilibration ps <input type="number" step="any" data-sec="md" data-k="equilibration_ps" /></label>
+        <label>Report interval ps <input type="number" step="any" data-sec="md" data-k="report_interval_ps" /></label>
+        <label>Snapshots <input type="number" data-sec="md" data-k="snapshots" /></label>
+        <label>Seed <input type="number" data-sec="md" data-k="seed" /></label>
+        <div class="subh">Stability (ΔΔG) <label class="inline"><input type="checkbox" data-sec="stability" data-k="enabled" /> on</label></div>
+        <label>Estimator <select data-sec="stability" data-k="estimator"><option value="lra">LRA / GBn2 rescoring</option><option value="fake">fake (demo)</option></select></label>
+        <label>Frames <input type="number" data-sec="stability" data-k="frames" /></label>
+        <button class="btn" id="aApply">Apply analyses</button>
+      </div>
+    </section>
+  </aside>
+</main>
+<footer class="log"><pre id="log"></pre><div id="toast" class="toast" hidden></div></footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

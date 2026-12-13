@@ -1,0 +1,169 @@
+"""Local web server for the design workspace (standard library only).
+
+    python -m fabricabio.gui designs/gb1_demo.json        # then open http://127.0.0.1:8765
+
+The page is a CAD-style workspace: feature tree + history on the left, a 3D
+viewport in the middle, properties on the right. Edits go to /api/edit and
+never compute; only the Run button (/api/execute) evaluates nodes.
+
+The server binds to 127.0.0.1 by default and only reads or writes design files
+inside its designs folder.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from ..design.document import DesignDocument, DesignError
+from ..design.session import DesignSession
+from ..design.views import jsonable, node_view, preview
+
+STATIC = Path(__file__).parent / "static"
+
+
+class Workspace:
+    """The server's state: one session plus where its design file lives."""
+
+    def __init__(self, session: DesignSession, path: Path | None, designs_dir: Path) -> None:
+        self.session = session
+        self.path = path
+        self.designs_dir = designs_dir.resolve()
+        self.saved_revision = session.revision
+        self._thread: threading.Thread | None = None
+
+    def design_path(self, name: str) -> Path:
+        candidate = (self.designs_dir / name).resolve()
+        if candidate.suffix != ".json" or self.designs_dir not in candidate.parents:
+            raise DesignError("design files must be .json files inside the designs folder")
+        return candidate
+
+    def state(self) -> dict[str, Any]:
+        s = self.session
+        return {
+            "document": s.doc.to_dict(),
+            "file": None if self.path is None else self.path.name,
+            "dirty_file": s.revision != self.saved_revision,
+            "revision": s.revision,
+            "history": s.history(),
+            "nodes": s.status(),
+            "run": s.run.to_dict(),
+            "designs": sorted(p.name for p in self.designs_dir.glob("*.json")),
+        }
+
+    def execute(self, targets: list[str] | None, wait: bool) -> None:
+        if self.session.run.running or (self._thread and self._thread.is_alive()):
+            raise DesignError("a run is already in progress")
+        if wait:
+            self.session.execute(targets)
+        else:
+            self._thread = self.session.execute_async(targets)
+
+
+def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "fabricabio-design/1"
+
+        def log_message(self, format: str, *args: Any) -> None:  # quiet
+            pass
+
+        def _send(self, status: int, body: bytes, content_type: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, payload: Any, status: int = 200) -> None:
+            body = json.dumps(jsonable(payload)).encode()
+            self._send(status, body, "application/json")
+
+        def _error(self, message: str, status: int = 400) -> None:
+            self._json({"error": message}, status)
+
+        def _body(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not length:
+                return {}
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise DesignError("request body must be a JSON object")
+            return data
+
+        def do_GET(self) -> None:
+            url = urlparse(self.path)
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                if url.path in ("/", "/index.html"):
+                    return self._static("index.html")
+                if url.path.startswith("/static/"):
+                    return self._static(url.path[len("/static/"):])
+                if url.path == "/api/state":
+                    return self._json(ws.state())
+                if url.path == "/api/preview":
+                    return self._json(preview(ws.session))
+                if url.path == "/api/node":
+                    return self._json(node_view(ws.session, query.get("name", "")))
+                if url.path == "/api/design":
+                    return self._send(200, ws.session.doc.to_json().encode(), "application/json")
+                return self._error("not found", 404)
+            except DesignError as error:
+                return self._error(str(error))
+
+        def do_POST(self) -> None:
+            url = urlparse(self.path)
+            try:
+                body = self._body()
+                s = ws.session
+                if url.path == "/api/edit":
+                    label = s.apply(body)
+                    return self._json({"ok": True, "label": label, "state": ws.state()})
+                if url.path == "/api/undo":
+                    return self._json({"ok": s.undo(), "state": ws.state()})
+                if url.path == "/api/redo":
+                    return self._json({"ok": s.redo(), "state": ws.state()})
+                if url.path == "/api/execute":
+                    targets = body.get("targets") or None
+                    ws.execute(targets, bool(body.get("wait", False)))
+                    return self._json({"ok": True, "state": ws.state()})
+                if url.path == "/api/cancel":
+                    s.cancel()
+                    return self._json({"ok": True})
+                if url.path == "/api/save":
+                    name = body.get("file") or (ws.path.name if ws.path else None)
+                    if not name:
+                        raise DesignError("give a file name to save to")
+                    ws.path = s.doc.save(ws.design_path(name))
+                    ws.saved_revision = s.revision
+                    return self._json({"ok": True, "file": ws.path.name, "state": ws.state()})
+                if url.path == "/api/load":
+                    path = ws.design_path(body["file"])
+                    s.replace_document(DesignDocument.load(path), f"Load {path.name}")
+                    ws.path, ws.saved_revision = path, s.revision
+                    return self._json({"ok": True, "state": ws.state()})
+                return self._error("not found", 404)
+            except (DesignError, KeyError, json.JSONDecodeError, FileNotFoundError) as error:
+                return self._error(str(error))
+
+        def _static(self, rel: str) -> None:
+            path = (STATIC / rel).resolve()
+            if STATIC.resolve() not in path.parents or not path.is_file():
+                return self._error("not found", 404)
+            ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            if ctype.startswith("text/") or ctype.endswith("javascript"):
+                ctype += "; charset=utf-8"
+            self._send(200, path.read_bytes(), ctype)
+
+    return Handler
+
+
+def make_server(ws: Workspace, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer((host, port), make_handler(ws))
+    server.daemon_threads = True
+    return server

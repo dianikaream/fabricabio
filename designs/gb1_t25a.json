@@ -1,0 +1,43 @@
+{
+  "schema": "fabricabio.design/1",
+  "name": "GB1 T25A (OpenMM + LRA)",
+  "description": "Real Milestone 1 chain, same settings as scripts/run_gb1_stability.py T25A (cache-compatible). Running MD takes minutes to hours on CPU.",
+  "target": {
+    "name": "gb1",
+    "sequence": "MTYKLILNGKTLKGETTTEAVDAATAEKVFKQYANDNGVDGEWTYDDATKTFTVTE",
+    "molecule": "protein"
+  },
+  "structure": {
+    "backend": "folder",
+    "root": "predictions",
+    "label": "boltz-colab",
+    "seed": 0,
+    "mutant_builder": "pdbfixer"
+  },
+  "variants": [
+    {
+      "name": "T25A",
+      "mutations": [
+        "T25A"
+      ]
+    }
+  ],
+  "md": {
+    "enabled": true,
+    "backend": "openmm",
+    "solvent": "implicit",
+    "equilibration_ps": 2,
+    "production_ps": 8,
+    "report_interval_ps": 2,
+    "timestep_fs": 2,
+    "temperature_k": 300,
+    "seed": 0,
+    "snapshots": 4
+  },
+  "stability": {
+    "enabled": true,
+    "estimator": "lra",
+    "frames": 4,
+    "calibration": null
+  }
+}
