@@ -1,0 +1,8 @@
+{
+ "note": "Fixed 2026-12-12 before any stability prediction was scored. min_spearman 0.3 ~ what published physics-based endpoint (MM-GBSA-like) ddG methods typically reach; Rosetta's correlation on this dataset is reported alongside for context, not as a bar. Changing these after seeing results defeats the point.",
+ "min_spearman": 0.3,
+ "min_n": 16,
+ "subset_size": 16,
+ "subset_seed": 0,
+ "exclude_proline": true
+}
