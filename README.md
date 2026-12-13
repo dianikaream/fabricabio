@@ -17,15 +17,21 @@ Milestone 0: Environment and scaffolding DONE
 • ☐ Run a trivial OpenMM simulation (a small peptide in water) as a smoke test 
 
 Milestone 1: Single-enzyme pipeline (headless) 
-• ☐ Define the Result(value, uncertainty, fidelity) type and the Feature graph with dirty-flag recomputation 
-• ☐ Add a content-hashed disk cache for node results 
-• ☐ Sequence feature: load, edit and mutate a protein or DNA sequence (Biopython; GenBank/FASTA import and export) 
+• ☑ Define the Result(value, uncertainty, fidelity) type and the Feature graph with dirty-flag recomputation 
+• ☑ Add a content-hashed disk cache for node results 
+• ☑ Sequence feature: load, edit and mutate a protein or DNA sequence (Biopython; GenBank/FASTA import and export) 
 • ☐ Structure node behind a predict() interface, with a local backend (tiny targets) and a remote backend (Colab or rented GPU running Boltz) 
-• ☐ MD node: short OpenMM run for a wild type plus several point mutants 
+• ☑ MD node: short OpenMM run for a wild type plus several point mutants 
 • ☐ AMOEBA backend: try OpenMM's AMOEBA support first, then evaluate Tinker as a second backend, and confirm whether AMOEBA+ is available in the chosen engine 
-• ☐ Pick a benchmark dataset (e.g. a ProteinGym or FireProtDB subset) and write a validation script comparing predictions against experiment 
-• ☐ Unit tests for graph invalidation, caching and the backend interfaces 
+• ☑ Pick a benchmark dataset (e.g. a ProteinGym or FireProtDB subset) and write a validation script comparing predictions against experiment 
+• ☑ Unit tests for graph invalidation, caching and the backend interfaces 
 Done when: one script goes from a mutation to a structure to MD to a stability estimate, with uncertainty, and accuracy against experimental data can be reported. 
+
+Milestone 1 status (branch milestone-1-pipeline, Dec 2026):
+- Pipeline: scripts/run_gb1_stability.py T25A runs sequence -> mutation -> structure (WT from the stored Boltz prediction; mutants by rebuilding side chains on the WT backbone, features/mutant_structure.py) -> OpenMM MD of WT and mutant (GBn2 implicit solvent by default, explicit available) -> stability node (features/stability.py) giving ddG (positive = destabilizing) with a bootstrap sampling error bar, plus a model error bar once calibrated.
+- Stability method: linear-response endpoint estimate over a folded vs local-fragment cycle, rescored with amber14/GBn2 (backends/stability_lra.py). A physics-based approximation, not a free-energy calculation; raw scores need the empirical calibration that the validation script fits.
+- Benchmark: data/benchmark/gb1_nisthal2019_ddg.csv (931 GB1 single mutants, Nisthal et al. PNAS 2019; rebuilt by scripts/build_gb1_benchmark.py). scripts/validate_gb1_stability.py scores a pre-registered 16-mutant subset (validation/stability_criteria.json) with Spearman/Pearson + bootstrap intervals, leave-one-out calibrated RMSE and error-bar coverage, and scores the published Rosetta predictions for context (all 827 usable mutants: Spearman 0.55).
+- Still open: the structure item's remote backend runs only through the Colab notebook (no automated GPU backend; mutants use the local template rebuild instead of Boltz); AMOEBA backend not started; validation numbers at production-length MD not yet produced (the box has no GPU, so dev runs use a few ps of MD and are far too short for a meaningful score).
 
 Milestone 2: Adaptive fidelity controller 
 • ☐ Define uncertainty signals (AlphaFold/Boltz confidence scores, ensemble disagreement, MD convergence metrics) 
