@@ -29,6 +29,16 @@ class MDSettings:
     production_ps: float = 1000.0
     report_interval_ps: float = 10.0
     seed: int = 0
+    # "explicit" (TIP3P box, PME, NPT) or "implicit" (GBn2 continuum, no box).
+    # Implicit is ~10-50x cheaper on a CPU; use MDSettings.implicit_defaults().
+    solvent: str = "explicit"
+
+    @classmethod
+    def implicit_defaults(cls, **overrides: Any) -> MDSettings:
+        """Settings for GBn2 implicit-solvent MD (amber14 + implicit/gbn2.xml)."""
+        base = {"forcefield": ("amber14-all.xml", "implicit/gbn2.xml"), "solvent": "implicit"}
+        base.update(overrides)
+        return cls(**base)
 
     @property
     def n_frames(self) -> int:
@@ -46,6 +56,8 @@ class MDSettings:
         exact = self.report_interval_ps * 1000.0 / self.timestep_fs
         if abs(exact - round(exact)) > 1e-6:
             raise ValueError("report_interval_ps must be a whole number of timesteps")
+        if self.solvent not in ("explicit", "implicit"):
+            raise ValueError(f"solvent must be 'explicit' or 'implicit', got {self.solvent!r}")
         if self.n_frames < 4:
             raise ValueError(
                 f"need at least 4 frames (production/report interval), got {self.n_frames}"
@@ -55,6 +67,9 @@ class MDSettings:
         """JSON-serializable form, for Feature params."""
         params = asdict(self)
         params["forcefield"] = list(self.forcefield)
+        if self.solvent == "explicit":
+            # Omitted at its default so cache keys from before this field existed stay valid.
+            del params["solvent"]
         return params
 
 
@@ -65,6 +80,7 @@ class Trajectory:
     ca_angstrom: C-alpha positions, shape (frames, residues, 3), in angstroms.
     time_ps: shape (frames,), time since the start of production.
     meta: run details (platform, speed, software versions, ...). Provenance only.
+    snapshots: optional all-atom protein PDB snapshots from production.
     amide_n, amide_h: optional backbone amide nitrogen and hydrogen positions,
         same shape as ca_angstrom, NaN for residues with no amide hydrogen
         (proline, and the N-terminal residue). Needed for N-H order parameters.
@@ -75,6 +91,9 @@ class Trajectory:
     meta: dict[str, Any] = field(default_factory=dict)
     amide_n: np.ndarray | None = None
     amide_h: np.ndarray | None = None
+    # Optional all-atom protein snapshots (PDB text, hydrogens included, no
+    # solvent) evenly spaced over production. Needed by the stability node.
+    snapshots: tuple[str, ...] | None = None
 
 
 class MDBackend(Protocol):

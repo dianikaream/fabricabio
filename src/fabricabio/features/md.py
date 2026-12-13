@@ -39,6 +39,9 @@ class MDData:
     # for a residue with no amide H, or for the whole field if the backend
     # supplied no N-H data. Compare with experiment via the validation harness.
     s2_nh: tuple[float | None, ...] | None = None
+    # All-atom protein snapshots (PDB text) when the backend saved them; the
+    # stability node rescores these. None if the backend was not asked to.
+    snapshots: tuple[str, ...] | None = None
 
 
 def _backend_identity(backend: MDBackend) -> dict[str, Any]:
@@ -98,6 +101,7 @@ def md_feature(
             production_ps=settings.production_ps,
             backend=backend.name,
             s2_nh=metrics.s2,
+            snapshots=None if trajectory.snapshots is None else tuple(trajectory.snapshots),
         )
         convergence = {
             "split_half_rmsf_change": metrics.d_rmsf,

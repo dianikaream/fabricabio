@@ -35,6 +35,8 @@ class OpenMMBackend:
         precision: str = "mixed",
         checkpoint_dir: str | Path | None = None,
         checkpoint_every: int = 50,
+        n_snapshots: int = 0,
+        threads: int | None = None,
     ) -> None:
         """precision: "single", "mixed" or "double" (GPU platforms).
 
@@ -43,6 +45,10 @@ class OpenMMBackend:
         after an interruption resumes instead of restarting. It does not affect
         results, so it is not part of the cache key.
         """
+        if n_snapshots < 0:
+            raise ValueError("n_snapshots must be >= 0")
+        self.n_snapshots = n_snapshots  # all-atom protein snapshots to keep (stability node)
+        self.threads = threads  # CPU platform thread count; does not affect results
         if checkpoint_every < 1:
             raise ValueError("checkpoint_every must be at least 1")
         self.precision = precision
@@ -51,7 +57,10 @@ class OpenMMBackend:
         self._crash_after_frames: int | None = None  # test hook: simulate an interruption
 
     def config(self) -> dict[str, Any]:
-        return {"precision": self.precision}
+        config: dict[str, Any] = {"precision": self.precision}
+        if self.n_snapshots:
+            config["n_snapshots"] = self.n_snapshots  # omitted at 0: keeps old cache keys
+        return config
 
     def run(self, pdb: str, settings: MDSettings) -> Trajectory:
         import openmm as mm
@@ -83,14 +92,15 @@ class OpenMMBackend:
             fixer.addMissingHydrogens(7.0)
             n_protein_residues = fixer.topology.getNumResidues()
 
-            # 2. Solvate and neutralize.
+            # 2. Solvate and neutralize (explicit solvent only).
             modeller = app.Modeller(fixer.topology, fixer.positions)
-            modeller.addSolvent(
-                forcefield,
-                model="tip3p",
-                padding=settings.padding_nm * unit.nanometer,
-                ionicStrength=settings.ionic_strength_molar * unit.molar,
-            )
+            if settings.solvent == "explicit":
+                modeller.addSolvent(
+                    forcefield,
+                    model="tip3p",
+                    padding=settings.padding_nm * unit.nanometer,
+                    ionicStrength=settings.ionic_strength_molar * unit.molar,
+                )
             topology, positions = modeller.topology, modeller.positions
             if checkpoint is not None:
                 buffer = io.StringIO()
@@ -98,13 +108,19 @@ class OpenMMBackend:
                 checkpoint.start_fresh(buffer.getvalue())
 
         # 3. System: PME electrostatics, bonds to hydrogen constrained, NPT.
-        system = forcefield.createSystem(
-            topology,
-            nonbondedMethod=app.PME,
-            nonbondedCutoff=1.0 * unit.nanometer,
-            constraints=app.HBonds,
-        )
-        system.addForce(mm.MonteCarloBarostat(settings.pressure_bar * unit.bar, kelvin, 25))
+        if settings.solvent == "explicit":
+            system = forcefield.createSystem(
+                topology,
+                nonbondedMethod=app.PME,
+                nonbondedCutoff=1.0 * unit.nanometer,
+                constraints=app.HBonds,
+            )
+            system.addForce(mm.MonteCarloBarostat(settings.pressure_bar * unit.bar, kelvin, 25))
+        else:
+            # GBn2 implicit solvent: no box, no cutoff (small proteins), NVT.
+            system = forcefield.createSystem(
+                topology, nonbondedMethod=app.NoCutoff, constraints=app.HBonds
+            )
         integrator = mm.LangevinMiddleIntegrator(
             kelvin, 1.0 / unit.picosecond, settings.timestep_fs * unit.femtosecond
         )
@@ -112,6 +128,8 @@ class OpenMMBackend:
 
         platform_name = self._pick_platform(mm)
         properties = {"Precision": self.precision} if platform_name != "CPU" else {}
+        if platform_name == "CPU" and self.threads:
+            properties = {"Threads": str(self.threads)}
         simulation = app.Simulation(
             topology,
             system,
@@ -175,6 +193,20 @@ class OpenMMBackend:
             start = 0
             save_progress(0)
 
+        # Snapshot frames (0-based production frame indices), evenly spaced.
+        protein_atoms = [a.index for a in topology.atoms() if a.residue.index < n_protein_residues]
+        snapshot_frames: set[int] = set()
+        if self.n_snapshots:
+            if resumed is not None:
+                raise RuntimeError("snapshots cannot be combined with a resumed checkpoint yet")
+            snapshot_frames = {
+                int(i) for i in np.linspace(0, settings.n_frames - 1, self.n_snapshots).round()
+            }
+            protein_topology = app.Modeller(topology, positions)
+            protein_topology.delete([r for r in topology.residues() if r.index >= n_protein_residues])
+            protein_topology = protein_topology.topology
+        snapshots: list[str] = []
+
         # 5. Production.
         started = time.perf_counter()
         for index in range(start, settings.n_frames):
@@ -188,6 +220,12 @@ class OpenMMBackend:
             h_frame[has_amide] = all_positions[h_index[has_amide]]
             amide_n.append(n_frame)
             amide_h.append(h_frame)
+            if index in snapshot_frames:
+                buffer = io.StringIO()
+                app.PDBFile.writeFile(
+                    protein_topology, all_positions[protein_atoms] * unit.angstrom, buffer, keepIds=True
+                )
+                snapshots.append(buffer.getvalue())
 
             done = index + 1
             if done % self.checkpoint_every == 0 or done == settings.n_frames:
@@ -202,6 +240,7 @@ class OpenMMBackend:
             amide_n=np.stack(amide_n),
             amide_h=np.stack(amide_h),
             time_ps=settings.report_interval_ps * np.arange(1, settings.n_frames + 1),
+            snapshots=tuple(snapshots) if self.n_snapshots else None,
             meta={
                 "platform": platform_name,
                 "openmm_version": mm.__version__,
@@ -209,6 +248,7 @@ class OpenMMBackend:
                 "wall_seconds": round(wall, 2),
                 "ns_per_day": round(session_ns / wall * 86400.0, 1) if wall > 0 and session_ns > 0 else None,
                 "forcefield": list(settings.forcefield),
+                "solvent": settings.solvent,
                 "resumed_from_frame": start,
             },
         )
