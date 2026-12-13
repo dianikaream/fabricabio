@@ -29,7 +29,20 @@
   <button class="btn danger" id="cancelBtn" hidden>Stop after current node</button>
 </header>
 
-<main class="grid">
+<nav class="tabs" role="tablist" aria-label="Workspace tabs">
+  <button class="tab on" role="tab" data-tab="design" title="Feature tree, 3D viewer and properties">Design</button>
+  <button class="tab" role="tab" data-tab="scale" title="Protein, cell, tissue and organism levels">Scale</button>
+</nav>
+
+<section id="scaleView" class="scale-view" hidden>
+  <div class="panel scale-ruler-card">
+    <div class="panel-h">Biological scale <span class="muted small" id="scaleDisclaimer"></span></div>
+    <div id="ruler" class="ruler"></div>
+  </div>
+  <div id="scaleCards" class="scale-cards"></div>
+</section>
+
+<main class="grid" id="designView">
   <aside class="col">
     <section class="panel grow">
       <div class="panel-h">Feature tree <span class="muted small" id="treeCount"></span></div>

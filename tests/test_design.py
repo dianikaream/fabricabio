@@ -76,7 +76,8 @@ def session(tmp_path):
 
 
 def statuses(s):
-    return {n["name"]: n["status"] for n in s.status()}
+    """Statuses of the nodes that can compute (scale levels without a model are separate)."""
+    return {n["name"]: n["status"] for n in s.status() if n["status"] != "not_modeled"}
 
 
 # -- document --------------------------------------------------------------------
@@ -264,7 +265,8 @@ def test_api_page_and_static(server):
 def test_api_edit_execute_cycle(server):
     base, ws, reg = server
     status, st = call(base, "/api/state")
-    assert status == 200 and {n["status"] for n in st["nodes"]} == {"not_computed"}
+    assert status == 200
+    assert {n["status"] for n in st["nodes"]} == {"not_computed", "not_modeled"}
     op = {"op": "add_variant", "name": "K10A", "mutations": ["K10A"]}
     status, r = call(base, "/api/edit", op)
     assert status == 200 and r["state"]["dirty_file"] is True

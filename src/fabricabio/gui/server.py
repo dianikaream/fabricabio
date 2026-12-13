@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 
 from ..design.document import DesignDocument, DesignError
 from ..design.session import DesignSession
-from ..design.views import jsonable, node_view, preview
+from ..design.views import jsonable, node_view, preview, scale_overview
 
 STATIC = Path(__file__).parent / "static"
 
@@ -108,6 +108,8 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json(ws.state())
                 if url.path == "/api/preview":
                     return self._json(preview(ws.session))
+                if url.path == "/api/scales":
+                    return self._json(scale_overview(ws.session))
                 if url.path == "/api/node":
                     return self._json(node_view(ws.session, query.get("name", "")))
                 if url.path == "/api/design":

@@ -15,7 +15,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .document import MDSpec, StabilitySpec, StructureSpec
+from .document import (
+    DesignDocument,
+    DesignError,
+    MDSpec,
+    ScaleLevelSpec,
+    StabilitySpec,
+    StructureSpec,
+)
 
 
 class BackendRegistry:
@@ -24,6 +31,17 @@ class BackendRegistry:
         are resolved against, normally the project root."""
         self.root = Path(root)
         self.threads = threads
+        # (level, model name) -> builder(doc, spec, nodes) -> (Feature, input node names).
+        # Empty today: no model exists above the protein. A future cell/tissue/organism
+        # backend registers itself here (and its name in document.SCALE_MODELS).
+        self.scale_builders: dict[tuple[str, str], Any] = {}
+
+    def scale_feature(self, level: str, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any):
+        """The Feature computing a scale level, for a level whose model is not "none"."""
+        builder = self.scale_builders.get((level, spec.model))
+        if builder is None:
+            raise DesignError(f"no {level} model named {spec.model!r} is registered")
+        return builder(doc, spec, nodes)
 
     def _path(self, value: str) -> Path:
         p = Path(value)

@@ -38,6 +38,13 @@ MUTANT_BUILDERS = ("pdbfixer", "fake")
 MD_BACKENDS = ("openmm", "fake")
 STABILITY_ESTIMATORS = ("lra", "fake")
 
+# Scale levels above the protein. No model exists for any of them yet, so "none" is the
+# only choice. To plug one in later: add its name here, then register a builder for
+# (level, name) in BackendRegistry.scale_builders (see registry.scale_feature).
+SCALE_LEVELS = ("cell", "tissue", "organism")
+SCALE_MODELS: dict[str, tuple[str, ...]] = {level: ("none",) for level in SCALE_LEVELS}
+_MAX_TEXT, _MAX_NOTES = 200, 2000
+
 
 class DesignError(ValueError):
     """The design document is invalid. The message says what to fix."""
@@ -181,6 +188,59 @@ class StabilitySpec:
 
 
 @dataclass(frozen=True)
+class ScaleLevelSpec:
+    """Context for one scale level above the protein.
+
+    context: what the design is about at this level (for the cell level a cell
+        type such as "HEK293"; for tissue a tissue; for the organism a species).
+        Free text the user types; nothing is looked up or assumed from it.
+    model: which model computes this level. "none" = not modeled yet (the only
+        option today); the level is then only a labelled, editable note.
+    notes: anything else worth recording with the design.
+    """
+
+    context: str = ""
+    model: str = "none"
+    notes: str = ""
+
+    def validated(self, level: str) -> ScaleLevelSpec:
+        if not isinstance(self.context, str) or len(self.context) > _MAX_TEXT:
+            raise DesignError(f"{level} context must be text of at most {_MAX_TEXT} characters")
+        if not isinstance(self.notes, str) or len(self.notes) > _MAX_NOTES:
+            raise DesignError(f"{level} notes must be text of at most {_MAX_NOTES} characters")
+        if self.model not in SCALE_MODELS[level]:
+            raise DesignError(f"{level} model must be one of {SCALE_MODELS[level]}")
+        return replace(self, context=self.context.strip())
+
+
+@dataclass(frozen=True)
+class ScalesSpec:
+    cell: ScaleLevelSpec = field(default_factory=ScaleLevelSpec)
+    tissue: ScaleLevelSpec = field(default_factory=ScaleLevelSpec)
+    organism: ScaleLevelSpec = field(default_factory=ScaleLevelSpec)
+
+    def validated(self) -> ScalesSpec:
+        return ScalesSpec(**{lv: getattr(self, lv).validated(lv) for lv in SCALE_LEVELS})
+
+    def level(self, name: str) -> ScaleLevelSpec:
+        if name not in SCALE_LEVELS:
+            raise DesignError(f"scale level must be one of {SCALE_LEVELS}, got {name!r}")
+        return getattr(self, name)
+
+    @classmethod
+    def from_dict(cls, data: Any) -> ScalesSpec:
+        if not isinstance(data, dict):
+            raise DesignError("scales must be a JSON object")
+        unknown = set(data) - set(SCALE_LEVELS)
+        if unknown:
+            raise DesignError(f"unknown scale levels: {', '.join(sorted(unknown))}")
+        try:
+            return cls(**{lv: ScaleLevelSpec(**data.get(lv, {})) for lv in SCALE_LEVELS})
+        except TypeError as error:
+            raise DesignError(f"malformed scales: {error}") from None
+
+
+@dataclass(frozen=True)
 class DesignDocument:
     name: str
     target: Target
@@ -189,6 +249,8 @@ class DesignDocument:
     md: MDSpec = field(default_factory=MDSpec)
     stability: StabilitySpec = field(default_factory=StabilitySpec)
     description: str = ""
+    # Optional in files: designs written before the Scale tab load with the defaults.
+    scales: ScalesSpec = field(default_factory=ScalesSpec)
 
     # -- validation ------------------------------------------------------------
 
@@ -207,6 +269,7 @@ class DesignDocument:
         structure = self.structure.validated()
         md = self.md.validated()
         stability = self.stability.validated()
+        scales = self.scales.validated()
         if target.molecule != "protein" and (variants or md.enabled):
             raise DesignError("structure, MD and stability currently support proteins only")
         if stability.enabled and not md.enabled:
@@ -215,7 +278,7 @@ class DesignDocument:
             raise DesignError("stability needs at least 2 MD snapshots (md.snapshots)")
         return replace(
             self, name=self.name.strip(), target=target, structure=structure,
-            variants=variants, md=md, stability=stability,
+            variants=variants, md=md, stability=stability, scales=scales,
         )
 
     def variant(self, name: str) -> Variant:
@@ -236,6 +299,7 @@ class DesignDocument:
             "variants": [{"name": v.name, "mutations": list(v.mutations)} for v in self.variants],
             "md": asdict(self.md),
             "stability": asdict(self.stability),
+            "scales": asdict(self.scales),
         }
 
     @classmethod
@@ -257,6 +321,7 @@ class DesignDocument:
                 ),
                 md=MDSpec(**data.get("md", {})),
                 stability=StabilitySpec(**data.get("stability", {})),
+                scales=ScalesSpec.from_dict(data.get("scales", {})),
             )
         except (KeyError, TypeError) as error:
             raise DesignError(f"malformed design: {error}") from None

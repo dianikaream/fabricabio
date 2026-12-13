@@ -67,6 +67,74 @@ def _mutated_positions(session, variant: str | None) -> list[int]:
     return [parse_mutation(m)[1] for m in session.doc.variant(variant).mutations]
 
 
+# Approximate textbook orders of magnitude, in nanometres, for the Scale tab's ruler.
+# "typical" is one representative size, "span" the usual range; both are rough and the
+# UI says so. Naming follows docs/index.html (SPECIMEN_SCALES).
+SCALE_REFERENCE = [
+    {"id": "protein", "name": "Protein", "typical_nm": 3.0, "span_nm": [1.0, 10.0],
+     "typical_text": "~3 nm (GB1, 56 aa)", "span_text": "~1-10 nm for a typical protein"},
+    {"id": "cell", "name": "Cell", "typical_nm": 1e4, "span_nm": [1e3, 1e5],
+     "typical_text": "~10 µm", "span_text": "~1 µm (bacteria) to ~100 µm (large eukaryotic cells)"},
+    {"id": "tissue", "name": "Tissue", "typical_nm": 1e6, "span_nm": [1e5, 1e7],
+     "typical_text": "~1 mm (representative)", "span_text": "~0.1-10 mm; varies widely by tissue"},
+    {"id": "organism", "name": "Organism", "typical_nm": 1e9, "span_nm": [1e6, 1e10],
+     "typical_text": "~1 m (representative)",
+     "span_text": "~1 mm to tens of metres; varies widely by species"},
+]
+_PLANNED = {
+    "cell": "Pathway and logical-network models are planned for Milestones 3 and 6.",
+    "tissue": "Concept only: no model in the current plan. The level is here so a design can "
+              "record its tissue context.",
+    "organism": "Concept only: no model in the current plan. The level is here so a design "
+                "can record its organism context.",
+}
+
+
+def scale_overview(session) -> dict[str, Any]:
+    """Data for the Scale tab. Reads existing results only; computes nothing.
+
+    Protein levels carry real node statuses and values. Cell, tissue and organism carry
+    the user's context text and a "not modeled yet" status, and never any numbers.
+    """
+    doc = session.doc
+    nodes = {n["name"]: n for n in session.status()}
+    protein_nodes = [n for n in nodes.values() if not n["name"].startswith("scale/")]
+    done = [n for n in protein_nodes if n["status"] in ("computed", "cached")]
+    levels = []
+    for ref in SCALE_REFERENCE:
+        entry: dict[str, Any] = dict(ref)
+        if ref["id"] == "protein":
+            wanted = [("structure", "Structure"), ("md", "Flexibility (MD)"),
+                      ("stability", "Stability (ΔΔG)")]
+            items = []
+            for kind, label in wanted:
+                for n in protein_nodes:
+                    folded = kind == "structure" and n["kind"] == "mutant_structure"
+                    if n["kind"] == kind or folded:
+                        items.append({
+                            "node": n["name"], "what": label, "group": n["group"],
+                            "status": n["status"], "summary": n.get("summary"),
+                            "uncertainty": n.get("uncertainty"), "fidelity": n.get("fidelity"),
+                        })
+            entry.update(
+                status="modeled", target=doc.target.name, length=len(doc.target.sequence),
+                molecule=doc.target.molecule, items=items,
+                up_to_date=len(done), total=len(protein_nodes),
+            )
+        else:
+            spec = doc.scales.level(ref["id"])
+            node = nodes[f"scale/{ref['id']}"]
+            entry.update(
+                status=node["status"], node=node["name"], context=spec.context,
+                model=spec.model, notes=spec.notes, planned=_PLANNED[ref["id"]],
+                note="Not modeled yet: no numbers are produced at this level."
+                if node["status"] == "not_modeled" else "",
+            )
+        levels.append(entry)
+    return {"levels": levels, "disclaimer":
+            "Length scales are approximate textbook orders of magnitude, for orientation only."}
+
+
 def node_view(session, name: str) -> dict[str, Any]:
     """Everything the viewer needs for one node, from results that already exist."""
     info = session.node(name)
@@ -77,6 +145,8 @@ def node_view(session, name: str) -> dict[str, Any]:
     }
     result = session.result(name) if status in ("computed", "cached") else None
     if result is None:
+        if status == "not_modeled":
+            out["note"] = "Not modeled yet: no model exists for this level."
         if status in ("error", "blocked"):
             out["error"] = session._errors[name][1]
         return out

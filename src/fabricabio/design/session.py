@@ -30,9 +30,11 @@ from ..features.sequence import mutation_feature, sequence_feature
 from ..features.stability import stability_feature
 from ..features.structure import structure_feature
 from .document import (
+    SCALE_LEVELS,
     DesignDocument,
     DesignError,
     MDSpec,
+    ScaleLevelSpec,
     StabilitySpec,
     StructureSpec,
     Target,
@@ -52,7 +54,7 @@ class NodeInfo:
     label: str
     group: str  # target name or variant name
     inputs: list[str]
-    feature: Feature
+    feature: Feature | None  # None: a scale level with no model yet (never computes)
     variant: str | None = None
 
 
@@ -91,6 +93,7 @@ class RunState:
     computed: list[str] = field(default_factory=list)
     reused: list[str] = field(default_factory=list)
     failed: dict[str, str] = field(default_factory=dict)
+    skipped: dict[str, str] = field(default_factory=dict)  # requested but not modeled
     cancelled: bool = False
     log: list[str] = field(default_factory=list)
 
@@ -98,7 +101,8 @@ class RunState:
         return {
             "running": self.running, "started": self.started, "finished": self.finished,
             "targets": self.targets, "current": self.current, "computed": self.computed,
-            "reused": self.reused, "failed": self.failed, "cancelled": self.cancelled,
+            "reused": self.reused, "failed": self.failed, "skipped": self.skipped,
+            "cancelled": self.cancelled,
             "log": self.log[-50:],
         }
 
@@ -115,6 +119,7 @@ def build_graph(doc: DesignDocument, registry: BackendRegistry) -> dict[str, Nod
     seq = add(f"{t.name}/sequence", "sequence", f"Sequence ({len(t.sequence)} aa)", t.name,
               sequence_feature(t.name, t.sequence, t.molecule))
     if t.molecule != "protein":
+        _add_scale_nodes(doc, registry, nodes)
         return nodes
     structure_backend = registry.structure(doc.structure)
     fold = add(f"{t.name}/structure", "structure", "Structure", t.name,
@@ -146,7 +151,26 @@ def build_graph(doc: DesignDocument, registry: BackendRegistry) -> dict[str, Nod
                     stability_feature(f"{g}/stability", wt_md, mmd, list(v.mutations), estimator,
                                       calibration),
                     [f"{t.name}/md", f"{g}/md"], g)
+    _add_scale_nodes(doc, registry, nodes)
     return nodes
+
+
+SCALE_LABELS = {"cell": "Cell", "tissue": "Tissue", "organism": "Organism"}
+
+
+def _add_scale_nodes(doc: DesignDocument, registry: BackendRegistry, nodes: dict) -> None:
+    """Cell / tissue / organism nodes. With model "none" they hold no Feature, so
+    nothing can ever be computed (or invented) for them."""
+    previous = None
+    for level in SCALE_LEVELS:
+        spec: ScaleLevelSpec = doc.scales.level(level)
+        name = f"scale/{level}"
+        label = SCALE_LABELS[level] + (f": {spec.context}" if spec.context else "")
+        feature, inputs = None, [] if previous is None else [previous]
+        if spec.model != "none":
+            feature, inputs = registry.scale_feature(level, doc, spec, nodes)
+        nodes[name] = NodeInfo(name, f"scale_{level}", label, "scales", list(inputs), feature)
+        previous = name
 
 
 class DesignSession:
@@ -247,6 +271,16 @@ class DesignSession:
             d.variant(op["name"])
             label, doc = f"Remove variant {op['name']}", replace(
                 d, variants=tuple(v for v in d.variants if v.name != op["name"]))
+        elif kind == "set_scale":
+            level = op.get("level")
+            fields = {k: v for k, v in op.items() if k not in ("op", "level")}
+            unknown = set(fields) - set(ScaleLevelSpec.__dataclass_fields__)
+            if unknown:
+                raise DesignError(f"unknown scale settings: {', '.join(sorted(unknown))}")
+            spec = replace(d.scales.level(level), **fields)
+            changed = ", ".join(f"{k}={v!r}" for k, v in fields.items() if k != "notes")
+            label = f"Set {level} scale: {changed or 'notes'}"
+            doc = replace(d, scales=replace(d.scales, **{level: spec}))
         elif kind in ("set_structure", "set_md", "set_stability"):
             section = kind[4:]
             cls = {"structure": StructureSpec, "md": MDSpec, "stability": StabilitySpec}[section]
@@ -275,7 +309,10 @@ class DesignSession:
 
     def result(self, name: str, load_from_disk: bool = True) -> Result | None:
         """The node's result for its current key, if available without computing."""
-        key = self.node(name).feature.key()
+        feature = self.node(name).feature
+        if feature is None:
+            return None
+        key = feature.key()
         result = self._memory.get(key)
         if result is None and load_from_disk and self.cache is not None:
             result = self.cache.get(key)
@@ -285,6 +322,8 @@ class DesignSession:
 
     def node_status(self, name: str) -> str:
         info = self.node(name)
+        if info.feature is None:
+            return "not_modeled"
         key = info.feature.key()
         if name in self._errors and self._errors[name][0] == key:
             return "blocked" if self._errors[name][1].startswith("blocked:") else "error"
@@ -303,7 +342,7 @@ class DesignSession:
             entry: dict[str, Any] = {
                 "name": name, "kind": info.kind, "label": info.label, "group": info.group,
                 "variant": info.variant, "inputs": info.inputs, "status": state,
-                "key": info.feature.key()[:12],
+                "key": "" if info.feature is None else info.feature.key()[:12],
             }
             if state in ("error", "blocked"):
                 entry["error"] = self._errors[name][1]
@@ -327,11 +366,17 @@ class DesignSession:
         with self._lock:
             if self.run.running:
                 raise DesignError("a run is already in progress")
-            names = list(self.nodes) if not targets else list(targets)
-            for n in names:
-                self.node(n)
+            names = [n for n, i in self.nodes.items() if i.feature is not None]
+            skipped: dict[str, str] = {}
+            if targets:
+                names = []
+                for n in targets:
+                    if self.node(n).feature is None:
+                        skipped[n] = "not modeled yet: nothing to run"
+                    else:
+                        names.append(n)
             nodes = dict(self.nodes)
-            self.run = RunState(running=True, started=time.time(), targets=names)
+            self.run = RunState(running=True, started=time.time(), targets=names, skipped=skipped)
             self._cancel.clear()
         run = self.run
         cache = _SessionCache(self._memory, self.cache)

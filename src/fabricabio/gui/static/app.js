@@ -133,8 +133,8 @@ async function refreshView(force) {
 const fmtU = (u) => (u == null ? "–" : u.toFixed(2));
 
 // ---------------------------------------------------------------- panels
-const KIND = { sequence: "seq", mutation: "edit", structure: "fold", mutant_structure: "rebuild", md: "md", stability: "ΔΔG" };
-const STATUS_TEXT = { computed: "computed", cached: "cached", stale: "stale", not_computed: "not computed", error: "error", blocked: "blocked" };
+const KIND = { scale_cell: "scale", scale_tissue: "scale", scale_organism: "scale", sequence: "seq", mutation: "edit", structure: "fold", mutant_structure: "rebuild", md: "md", stability: "ΔΔG" };
+const STATUS_TEXT = { not_modeled: "not modeled yet", computed: "computed", cached: "cached", stale: "stale", not_computed: "not computed", error: "error", blocked: "blocked" };
 
 function renderTree() {
   const st = S.state, run = st.run, tree = $("tree");
@@ -143,7 +143,7 @@ function renderTree() {
   tree.innerHTML = "";
   for (const g of groups) {
     const head = document.createElement("div"); head.className = "group";
-    head.innerHTML = "<span>" + (g.name === st.document.target.name ? "Target · " : "Variant · ") + esc(g.name) + "</span>";
+    head.innerHTML = "<span>" + (g.name === "scales" ? "Scale levels · cell, tissue, organism" : (g.name === st.document.target.name ? "Target · " : "Variant · ") + esc(g.name)) + "</span>";
     tree.appendChild(head);
     for (const n of g.nodes) {
       const el = document.createElement("div");
@@ -207,6 +207,8 @@ async function renderNodeCard() {
     if (v.meta && v.meta.note) html += '<div class="muted small" style="margin-top:6px">' + esc(v.meta.note) + "</div>";
     if (v.meta && v.meta.run && v.meta.run.fake) html += '<div class="warn">⚠ fake backend: demo output, not physics</div>';
     if (v.meta && v.meta.estimate && v.meta.estimate.fake) html += '<div class="warn">⚠ fake estimator: demo output, not a prediction</div>';
+  } else if (sel.status === "not_modeled") {
+    html += '<div class="muted" style="margin-top:8px">Not modeled yet. No model exists for this level, so Run skips it and no numbers are shown. Edit its context on the <b>Scale</b> tab.</div>';
   } else if (sel.error) {
     html += '<div class="errtxt" style="margin-top:8px">' + esc(sel.error) + "</div>";
   } else {
@@ -260,12 +262,89 @@ function applyState(st) {
   pill.textContent = run.running ? "running " + (run.current || "") : run.finished ? (failed ? failed + " failed" : "done · " + run.computed.length + " computed, " + run.reused.length + " reused") : "idle — nothing computed this session";
   $("cancelBtn").hidden = !run.running;
   $("runAllBtn").disabled = $("runSelBtn").disabled = run.running;
-  if (!S.selected) $("runSelBtn").disabled = true;
+  const selNode = S.selected && st.nodes.find((n) => n.name === S.selected);
+  if (!selNode || selNode.status === "not_modeled") $("runSelBtn").disabled = true;
+  if (S.tab === "scale") renderScale();
   $("log").textContent = (run.log || []).join("\n");
   $("log").scrollTop = 1e9;
   if (run.running && !S.poll) S.poll = setInterval(async () => { const s = await api("/api/state"); applyState(s); }, 1000);
   if (!run.running && S.poll) { clearInterval(S.poll); S.poll = null; }
 }
+// ---------------------------------------------------------------- scale tab
+const LEVEL_COLOR = { protein: "#3fc1b0", cell: "#6fa8ff", tissue: "#e0a030", organism: "#d65fd6" };
+const LOG_MIN = -1, LOG_MAX = 11; // 0.1 nm .. 100 m, in log10(nm)
+const logPct = (nm) => ((Math.log10(nm) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 100;
+S.tab = "design"; S.scale = null; S.scaleSel = "protein"; S.scaleRev = -1; S.scaleDraft = {};
+
+function setTab(tab) {
+  S.tab = tab;
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  $("designView").hidden = tab !== "design"; $("scaleView").hidden = tab !== "scale";
+  if (tab === "scale") renderScale(true); else { viewer.resize(); refreshView(true); }
+}
+document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+
+async function renderScale(force) {
+  if (!force && document.activeElement && $("scaleCards").contains(document.activeElement)) return; // do not clobber typing
+  const rev = S.state.revision + ":" + S.state.nodes.map((n) => n.status).join();
+  if (!force && rev === S.scaleRev) return;
+  S.scaleRev = rev;
+  const data = await api("/api/scales");
+  S.scale = data;
+  $("scaleDisclaimer").textContent = data.disclaimer + " Hatched = not modeled yet.";
+  drawRuler(data); drawCards(data);
+}
+
+function drawRuler(data) {
+  let h = '<div class="axis"></div>';
+  for (let e = LOG_MIN; e <= LOG_MAX; e++) {
+    h += '<div class="tick" style="left:' + logPct(Math.pow(10, e)) + '%"></div>';
+    if (e >= 0 && e <= 9 && e % 3 === 0 || e === -1 || e === 11) {
+      const t = { "-1": "1 Å", 0: "1 nm", 3: "1 µm", 6: "1 mm", 9: "1 m", 11: "100 m" }[e];
+      h += '<div class="tl" style="left:' + logPct(Math.pow(10, e)) + '%">' + t + "</div>";
+    }
+  }
+  for (const lv of data.levels) {
+    const c = LEVEL_COLOR[lv.id], notmod = lv.status === "not_modeled", l = logPct(lv.span_nm[0]), r = logPct(lv.span_nm[1]), x = logPct(lv.typical_nm);
+    h += '<div class="band" data-lv="' + lv.id + '" style="left:' + l + "%;width:" + (r - l) + "%;background:" + c + '" title="' + esc(lv.span_text) + ' (approximate)"></div>';
+    h += '<div class="nm" data-lv="' + lv.id + '" style="left:' + x + '%;color:' + c + '">' + lv.name + "</div>";
+    h += '<div class="sz" style="left:' + x + '%">' + esc(lv.typical_text) + "</div>";
+    h += '<div class="dot' + (notmod ? " notmod" : "") + (lv.id === S.scaleSel ? " sel" : "") + '" data-lv="' + lv.id + '" style="left:' + x + "%;background:" + c + '"></div>';
+  }
+  $("ruler").innerHTML = h;
+  $("ruler").onclick = (e) => { const id = e.target.dataset && e.target.dataset.lv; if (id) { S.scaleSel = id; drawRuler(S.scale); drawCards(S.scale); } };
+}
+
+function drawCards(data) {
+  $("scaleCards").innerHTML = data.levels.map((lv) => {
+    const c = LEVEL_COLOR[lv.id], sel = lv.id === S.scaleSel ? " sel" : "";
+    if (lv.id === "protein") {
+      const items = lv.items.map((i) => '<div class="item" data-node="' + esc(i.node) + '"><div style="display:flex;justify-content:space-between;gap:6px"><span>' + esc(i.what) + ' <span class="muted small">' + esc(i.group) + '</span></span><span class="chip ' + i.status + '">' + STATUS_TEXT[i.status] + "</span></div>" +
+        (i.summary ? '<div class="mono">' + esc(i.summary) + " · u=" + fmtU(i.uncertainty) + " · " + esc(i.fidelity || "") + "</div>" : "") + "</div>").join("");
+      return '<div class="scard' + sel + '" style="--c:' + c + '"><div class="hd"><h3>Protein</h3><span class="chip modeled">modeled</span></div><div class="pad">' +
+        '<div class="kv"><span class="k">target</span><span class="mono">' + esc(lv.target) + " · " + lv.length + " " + (lv.molecule === "protein" ? "aa" : "nt") + '</span><span class="k">size</span><span>' + esc(lv.span_text) + ' <span class="muted small">(approx.)</span></span><span class="k">up to date</span><span>' + lv.up_to_date + " / " + lv.total + " nodes</span></div>" +
+        '<div style="margin-top:8px">' + (items || '<div class="muted">No structure analyses in this design.</div>') + '</div><div class="muted small" style="margin-top:6px">Click an item to open it in the 3D viewer. Uncertainty u: 0 exact … 1 none.</div></div></div>';
+    }
+    const d = S.scaleDraft[lv.id] || {};
+    const ctx = d.context ?? lv.context, notes = d.notes ?? lv.notes;
+    const ph = { cell: "cell type, e.g. one you plan to test in", tissue: "tissue of interest", organism: "species / strain" }[lv.id];
+    return '<div class="scard dashed' + sel + '" style="--c:' + c + '" data-lv="' + lv.id + '"><div class="hd"><h3>' + lv.name + '</h3><span class="chip not_modeled">not modeled yet</span></div><div class="pad form">' +
+      '<div class="kv"><span class="k">typical size</span><span>' + esc(lv.typical_text) + '</span><span class="k">usual range</span><span>' + esc(lv.span_text) + ' <span class="muted small">(approx.)</span></span><span class="k">model</span><span>none</span></div>' +
+      '<div class="nomodel">' + esc(lv.note) + " " + esc(lv.planned) + "</div>" +
+      '<label>Context (saved with the design) <input data-f="context" placeholder="' + esc(ph) + '" value="' + esc(ctx) + '" maxlength="200" /></label>' +
+      '<label>Notes <textarea data-f="notes" rows="3" maxlength="2000">' + esc(notes) + "</textarea></label>" +
+      '<button class="btn" data-save="' + lv.id + '">Save ' + lv.id + ' context</button></div></div>';
+  }).join("");
+  const cards = $("scaleCards");
+  cards.oninput = (e) => { const card = e.target.closest("[data-lv]"); if (card && e.target.dataset.f) (S.scaleDraft[card.dataset.lv] ||= {})[e.target.dataset.f] = e.target.value; };
+  cards.onclick = (e) => {
+    const save = e.target.closest("[data-save]"), item = e.target.closest("[data-node]"), card = e.target.closest("[data-lv]");
+    if (save) { const lv = save.dataset.save, d = S.scaleDraft[lv] || {}; delete S.scaleDraft[lv]; return edit({ op: "set_scale", level: lv, ...d }); }
+    if (item) { setTab("design"); return select(item.dataset.node); }
+    if (card && card.dataset.lv !== S.scaleSel) { S.scaleSel = card.dataset.lv; drawRuler(S.scale); drawCards(S.scale); }
+  };
+}
+
 async function load() { applyState(await api("/api/state")); }
 function select(name) { S.selected = name; S.lastShownKey = null; S._formVariant = null; applyState(S.state); }
 const edit = (op) => guarded(async () => { const r = await api("/api/edit", op); toast(r.label, true); applyState(r.state); });
@@ -302,6 +381,7 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("resize", () => { viewer.resize(); viewer.render(); });
 load().then(() => {
   const q = new URLSearchParams(location.search); // deep links: ?select=T25A/md&color=rmsf
+  if (q.get("tab")) setTab(q.get("tab"));
   if (q.get("color")) document.querySelector('[data-color="' + q.get("color") + '"]')?.click();
   if (q.get("select")) select(q.get("select"));
 }).catch((e) => toast(e.message));
