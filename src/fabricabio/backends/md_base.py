@@ -40,6 +40,23 @@ class MDSettings:
         base.update(overrides)
         return cls(**base)
 
+    @classmethod
+    def amoeba_defaults(cls, **overrides: Any) -> MDSettings:
+        """Settings for the AMOEBA backend (backends/md_amoeba.py): AMOEBA 2018 with
+        Generalized Kirkwood implicit solvent, 1 fs steps (no constraints), and tiny
+        run lengths, because polarizable MD on a CPU is very slow (see
+        docs/amoeba-evaluation.md for measured speeds)."""
+        base = {
+            "forcefield": ("amoeba2018.xml", "amoeba2018_gk.xml"),
+            "solvent": "implicit",
+            "timestep_fs": 1.0,
+            "equilibration_ps": 0.2,
+            "production_ps": 1.0,
+            "report_interval_ps": 0.1,
+        }
+        base.update(overrides)
+        return cls(**base)
+
     @property
     def n_frames(self) -> int:
         return round(self.production_ps / self.report_interval_ps)

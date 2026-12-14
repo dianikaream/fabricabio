@@ -1,0 +1,10 @@
+{
+  "schema": "fabricabio.design/1",
+  "name": "GB1 T25A (AMOEBA, tiny)",
+  "description": "Polarizable AMOEBA 2018 + Generalized Kirkwood MD through OpenMM. Very slow on CPU (see docs/amoeba-evaluation.md), so the run is tiny: 0.5 ps equilibration, 2 ps production. Not long enough for a meaningful number.",
+  "target": {"name": "gb1", "sequence": "MTYKLILNGKTLKGETTTEAVDAATAEKVFKQYANDNGVDGEWTYDDATKTFTVTE", "molecule": "protein"},
+  "structure": {"backend": "folder", "root": "predictions", "label": "boltz-colab", "seed": 0, "mutant_builder": "pdbfixer"},
+  "variants": [{"name": "T25A", "mutations": ["T25A"]}],
+  "md": {"enabled": true, "backend": "amoeba", "solvent": "implicit", "equilibration_ps": 0.5, "production_ps": 2.0, "report_interval_ps": 0.5, "timestep_fs": 1.0, "temperature_k": 300.0, "seed": 0, "snapshots": 4, "polarization": "mutual"},
+  "stability": {"enabled": true, "estimator": "lra", "frames": 4, "calibration": null}
+}

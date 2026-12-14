@@ -76,6 +76,7 @@ class OpenMMBackend:
             fingerprint = run_fingerprint(pdb, settings.to_params(), identity)
             checkpoint = RunCheckpoint(self.checkpoint_dir / fingerprint[:16], fingerprint)
         resumed = checkpoint.resume() if checkpoint is not None else None
+        self._check_settings(settings)
         forcefield = app.ForceField(*settings.forcefield)
 
         if resumed is not None:
@@ -107,6 +108,20 @@ class OpenMMBackend:
                 app.PDBFile.writeFile(topology, positions, buffer, keepIds=True)
                 checkpoint.start_fresh(buffer.getvalue())
 
+        system = self._create_system(mm, app, unit, forcefield, topology, settings, kelvin)
+        integrator = mm.LangevinMiddleIntegrator(
+            kelvin, 1.0 / unit.picosecond, settings.timestep_fs * unit.femtosecond
+        )
+        integrator.setRandomNumberSeed(settings.seed)
+        return self._simulate(
+            mm, app, unit, topology, positions, system, integrator, settings, kelvin,
+            checkpoint, resumed, n_protein_residues,
+        )
+
+    def _check_settings(self, settings: MDSettings) -> None:
+        """Hook for subclasses: reject settings this backend cannot run."""
+
+    def _create_system(self, mm, app, unit, forcefield, topology, settings, kelvin):
         # 3. System: PME electrostatics, bonds to hydrogen constrained, NPT.
         if settings.solvent == "explicit":
             system = forcefield.createSystem(
@@ -121,10 +136,12 @@ class OpenMMBackend:
             system = forcefield.createSystem(
                 topology, nonbondedMethod=app.NoCutoff, constraints=app.HBonds
             )
-        integrator = mm.LangevinMiddleIntegrator(
-            kelvin, 1.0 / unit.picosecond, settings.timestep_fs * unit.femtosecond
-        )
-        integrator.setRandomNumberSeed(settings.seed)
+        return system
+
+    def _simulate(
+        self, mm, app, unit, topology, positions, system, integrator, settings, kelvin,
+        checkpoint, resumed, n_protein_residues,
+    ) -> Trajectory:
 
         platform_name = self._pick_platform(mm)
         properties = {"Precision": self.precision} if platform_name != "CPU" else {}

@@ -71,6 +71,12 @@ class BackendRegistry:
 
             # Small jitter keeps the demo animation readable (secondary structure survives).
             return FakeMDBackend(noise=0.15, n_snapshots=spec.snapshots)
+        if spec.backend == "amoeba":
+            from ..backends.md_amoeba import AmoebaBackend
+
+            return AmoebaBackend(
+                polarization=spec.polarization, n_snapshots=spec.snapshots, threads=self.threads
+            )
         from ..backends.md_openmm import OpenMMBackend
 
         return OpenMMBackend(n_snapshots=spec.snapshots, threads=self.threads)

@@ -35,7 +35,8 @@ _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$")
 
 STRUCTURE_BACKENDS = ("folder", "fake")
 MUTANT_BUILDERS = ("pdbfixer", "fake")
-MD_BACKENDS = ("openmm", "fake")
+MD_BACKENDS = ("openmm", "amoeba", "fake")
+AMOEBA_POLARIZATION = ("mutual", "extrapolated", "direct")
 STABILITY_ESTIMATORS = ("lra", "fake")
 
 # Scale levels above the protein. No model exists for any of them yet, so "none" is the
@@ -135,8 +136,11 @@ class Variant:
 @dataclass(frozen=True)
 class MDSpec:
     enabled: bool = True
-    backend: str = "openmm"  # "openmm" or "fake" (jitter, no physics)
-    solvent: str = "implicit"  # "implicit" (GBn2) or "explicit" (TIP3P)
+    # "openmm" (amber14), "amoeba" (polarizable AMOEBA 2018, very slow on CPU) or
+    # "fake" (jitter, no physics)
+    backend: str = "openmm"
+    # "implicit" (GBn2; Generalized Kirkwood for amoeba) or "explicit" (TIP3P)
+    solvent: str = "implicit"
     equilibration_ps: float = 2.0
     production_ps: float = 8.0
     report_interval_ps: float = 2.0
@@ -144,6 +148,7 @@ class MDSpec:
     temperature_k: float = 300.0
     seed: int = 0
     snapshots: int = 4  # all-atom frames kept (animation + stability rescoring)
+    polarization: str = "mutual"  # amoeba only: "mutual", "extrapolated" or "direct"
 
     def settings(self) -> MDSettings:
         kw = dict(
@@ -154,6 +159,8 @@ class MDSpec:
             temperature_k=float(self.temperature_k),
             seed=int(self.seed),
         )
+        if self.backend == "amoeba":
+            return MDSettings.amoeba_defaults(**kw)
         if self.solvent == "implicit":
             return MDSettings.implicit_defaults(**kw)
         return MDSettings(**kw)
@@ -165,6 +172,15 @@ class MDSpec:
             raise DesignError("md solvent must be 'implicit' or 'explicit'")
         if not 0 <= int(self.snapshots) <= 200:
             raise DesignError("md snapshots must be between 0 and 200")
+        if self.polarization not in AMOEBA_POLARIZATION:
+            raise DesignError(f"md polarization must be one of {AMOEBA_POLARIZATION}")
+        if self.backend == "amoeba":
+            if self.solvent != "implicit":
+                raise DesignError(
+                    "the amoeba backend supports implicit (Generalized Kirkwood) solvent only"
+                )
+            if float(self.timestep_fs) > 1.0:
+                raise DesignError("the amoeba backend runs without constraints: timestep_fs <= 1")
         try:
             self.settings().validate()
         except ValueError as error:

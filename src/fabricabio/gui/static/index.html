@@ -112,7 +112,8 @@
         <label>Backend <select data-sec="structure" data-k="backend"><option value="folder">stored Boltz predictions</option><option value="fake">fake helix (demo)</option></select></label>
         <label>Mutant builder <select data-sec="structure" data-k="mutant_builder"><option value="pdbfixer">PDBFixer rebuild</option><option value="fake">fake rename (demo)</option></select></label>
         <div class="subh">Molecular dynamics <label class="inline"><input type="checkbox" data-sec="md" data-k="enabled" /> on</label></div>
-        <label>Backend <select data-sec="md" data-k="backend"><option value="openmm">OpenMM</option><option value="fake">fake jitter (demo)</option></select></label>
+        <label>Backend <select data-sec="md" data-k="backend"><option value="openmm">OpenMM amber14</option><option value="amoeba">OpenMM AMOEBA 2018 (polarizable, very slow on CPU)</option><option value="fake">fake jitter (demo)</option></select></label>
+        <label>Polarization (AMOEBA only) <select data-sec="md" data-k="polarization"><option>mutual</option><option>extrapolated</option><option>direct</option></select></label>
         <label>Solvent <select data-sec="md" data-k="solvent"><option>implicit</option><option>explicit</option></select></label>
         <label>Production ps <input type="number" step="any" data-sec="md" data-k="production_ps" /></label>
         <label>Equilibration ps <input type="number" step="any" data-sec="md" data-k="equilibration_ps" /></label>
