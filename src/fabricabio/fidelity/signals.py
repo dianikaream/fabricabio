@@ -207,7 +207,7 @@ def ensemble_disagreement_signal(
 def predictive_spread_signal(
     std: Sequence[float], reference_spread: float, threshold: float, source: str
 ) -> UncertaintySignal:
-    """A surrogate's predictive standard deviation (multifidelity node).
+    """A surrogate's predictive standard deviation (multifidelity or surrogate node).
 
     value = mean(std) / reference_spread (clipped), the same quantity the
     multifidelity node folds into its uncertainty; reference_spread is the

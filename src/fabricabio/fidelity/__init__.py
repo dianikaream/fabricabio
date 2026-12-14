@@ -7,7 +7,11 @@ extract: read the signals off any node Result (from Result.meta when the node
     attached them, otherwise derived from the value, for older cached results).
 policy: the controller interface that decides per node whether to keep the
     result, use the surrogate, run MD, or flag the node as unreliable. Only a
-    placeholder threshold policy exists so far; nothing is trained or calibrated.
+    placeholder threshold policy exists so far; nothing is calibrated.
+
+The surrogate the policy can choose lives in features/surrogate.py (a
+gradient-boosted ensemble on cheap GNM features predicting MD RMSF, node kind
+"surrogate") next to the older two-fidelity GP (features/multifidelity.py).
 """
 
 from .extract import signals_from_result

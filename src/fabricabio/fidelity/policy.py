@@ -61,7 +61,7 @@ class FidelityPolicy(Protocol):
 
 
 # Node kinds that ARE a surrogate prediction (accepting them means "use the surrogate").
-SURROGATE_KINDS = frozenset({"multifidelity"})
+SURROGATE_KINDS = frozenset({"multifidelity", "surrogate"})
 
 
 class ThresholdPolicy:

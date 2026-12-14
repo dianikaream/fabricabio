@@ -35,6 +35,7 @@ def _derive(result: Result) -> list[UncertaintySignal]:
     from ..features.sequence import parse_mutation
     from ..features.stability import SIGMA_SCALE_KCAL, StabilityData
     from ..features.structure import StructureData
+    from ..features.surrogate import SurrogateData
 
     value, meta = result.value, result.meta
     if isinstance(value, StructureData):
@@ -47,11 +48,12 @@ def _derive(result: Result) -> list[UncertaintySignal]:
         if not convergence:
             return []
         return [md_convergence_signal(convergence, value.production_ps, value.backend)]
-    if isinstance(value, MultiFidelityData):
+    if isinstance(value, (MultiFidelityData, SurrogateData)):
         spread = meta.get("reference_spread")
         if spread is None:  # older results did not store it; cannot normalize honestly
             return []
-        return [predictive_spread_signal(value.std, spread, value.threshold, "multifidelity")]
+        source = "multifidelity" if isinstance(value, MultiFidelityData) else "surrogate"
+        return [predictive_spread_signal(value.std, spread, value.threshold, source)]
     if isinstance(value, StabilityData):
         return [
             error_bar_signal(
