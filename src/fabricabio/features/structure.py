@@ -15,6 +15,7 @@ from typing import Any
 
 from ..backends.base import StructureBackend
 from ..engine import Feature, Result
+from ..fidelity.signals import SIGNALS_META_KEY, plddt_signal, signals_to_meta
 from .sequence import SequenceData
 
 
@@ -80,6 +81,7 @@ def structure_feature(name: str, sequence: Feature, backend: StructureBackend) -
                 "mean_plddt": structure.mean_plddt,
                 "backend": _backend_identity(backend),
                 "prediction": dict(prediction.meta),
+                SIGNALS_META_KEY: signals_to_meta([plddt_signal(structure.plddt, backend.name)]),
             },
         )
 

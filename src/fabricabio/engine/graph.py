@@ -99,6 +99,10 @@ class Feature:
         """True if a result is held in memory and not invalidated."""
         return self._result is not None
 
+    def peek(self) -> Result | None:
+        """The in-memory result, or None. Never computes or reads the disk cache."""
+        return self._result
+
     def evaluate(self, cache: DiskCache | None = None) -> Result:
         if self._result is not None:
             return self._result

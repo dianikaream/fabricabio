@@ -35,13 +35,19 @@ Milestone 1 status (branch milestone-1-pipeline, Dec 2026):
 - Still open: the structure item's remote backend runs only through the Colab notebook (no automated GPU backend; mutants use the local template rebuild instead of Boltz); validation numbers at production-length MD not yet produced (the box has no GPU, so dev runs use a few ps of MD and are far too short for a meaningful score).
 
 Milestone 2: Adaptive fidelity controller 
-• ☐ Define uncertainty signals (AlphaFold/Boltz confidence scores, ensemble disagreement, MD convergence metrics) 
+• ☑ Define uncertainty signals (AlphaFold/Boltz confidence scores, ensemble disagreement, MD convergence metrics) 
 • ☐ Build a fast surrogate (start simple, e.g. gradient boosting on MD-derived features, before neural potentials) 
 • ☐ Add an ML potential as an optional intermediate fidelity (MACE or AIMNet2) 
 • ☐ Controller policy: decide per node whether to use the surrogate, run MD, or flag as unreliable 
 • ☐ Active-learning loop: spend MD compute where uncertainty is highest, then retrain the surrogate 
 • ☐ Calibration checks: do reported uncertainties actually match observed errors? 
 Done when: compute savings at fixed accuracy can be shown compared with running full MD on everything. 
+
+Milestone 2 status (branch milestone-2-fidelity, Dec 2026): first slice, uncertainty signals + controller scaffolding (src/fabricabio/fidelity/).
+- Signals (fidelity/signals.py): a typed UncertaintySignal (kind, value normalized to 0-1 like Result.uncertainty, raw value + units, source, calibrated flag, optional per-residue values). Kinds: structure_confidence (pLDDT), md_convergence (split-half RMSF/RMSD/S2 change + sampling-length floor), ensemble_disagreement (spread across replicas/seeds/backends), predictive_spread (the multifidelity surrogate's GP std), error_bar (the stability node's bootstrap sigma, plus model RMSE when calibrated).
+- Attached where the data already exists: structure, mutant_structure, md, multifidelity and stability nodes store their signals in Result.meta["uncertainty_signals"]; fidelity.signals_from_result() also derives them from older cached results. Mutant pLDDT at rebuilt sites is a cap, not a prediction, and the signal records those positions. No node produces an ensemble yet, so ensemble_disagreement is API only.
+- Controller (fidelity/policy.py): FidelityPolicy interface, decide(NodeView) -> Decision (keep / use_surrogate / run_md / flag_unreliable, with a reason and the driving signal); assess() and DesignSession.fidelity_decisions() judge computed nodes only and never compute. The one policy, ThresholdPolicy, uses PLACEHOLDER thresholds (accept 0.2, refine 0.6, structure flag at mean pLDDT < 50); nothing is calibrated.
+- Still open: the surrogate itself, the ML-potential tier, real ensembles (MD replicas, folding seeds), acting on decisions in Run (the active-learning loop), calibration checks to set the thresholds, and the compute-savings-at-fixed-accuracy demonstration. The decisions are not shown in the web workspace yet.
 
 Milestone 3: Pathway and cell level 
 • ☐ Add a metabolic-network node (flux balance analysis, e.g. COBRApy) 

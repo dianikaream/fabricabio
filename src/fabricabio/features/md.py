@@ -18,6 +18,7 @@ import numpy as np
 
 from ..backends.md_base import MDBackend, MDSettings
 from ..engine import Feature, Result
+from ..fidelity.signals import SIGNALS_META_KEY, md_convergence_signal, signals_to_meta
 from .md_analysis import analyze
 from .structure import StructureData
 
@@ -119,6 +120,9 @@ def md_feature(
                 "settings": settings.to_params(),
                 "run": dict(trajectory.meta),
                 "convergence": convergence,
+                SIGNALS_META_KEY: signals_to_meta(
+                    [md_convergence_signal(convergence, settings.production_ps, backend.name)]
+                ),
             },
         )
 

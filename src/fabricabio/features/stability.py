@@ -26,6 +26,7 @@ import numpy as np
 
 from ..backends.stability_base import StabilityEstimator
 from ..engine import Feature, Result
+from ..fidelity.signals import SIGNALS_META_KEY, error_bar_signal, signals_to_meta
 from .md import MDData
 from .sequence import parse_mutation
 
@@ -136,6 +137,21 @@ def stability_feature(
             "n_samples": {k: len(v) for k, v in estimate.samples.items()},
             "convention": "ddG = dG_fold(mut) - dG_fold(wt); positive = destabilizing",
         }
+        meta[SIGNALS_META_KEY] = signals_to_meta(
+            [
+                error_bar_signal(
+                    value.sigma_kcal,
+                    SIGMA_SCALE_KCAL,
+                    "kcal/mol",
+                    estimator.name,
+                    calibrated=value.calibrated,
+                    details={
+                        "sampling_sigma_kcal": value.sampling_sigma_kcal,
+                        "model_sigma_kcal": value.model_sigma_kcal,
+                    },
+                )
+            ]
+        )
         if calibration is None:
             meta["warning"] = (
                 "uncalibrated: value is the estimator's raw score, not kcal/mol; "

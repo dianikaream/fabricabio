@@ -357,6 +357,24 @@ class DesignSession:
 
     # -- execution --------------------------------------------------------------
 
+    def fidelity_decisions(self, policy: Any = None) -> list[Any]:
+        """Adaptive-fidelity controller decisions for every computed node.
+
+        Reads results from this session's memory and the disk cache; never
+        computes. Returns fabricabio.fidelity.Decision objects (placeholder policy
+        unless one is given).
+        """
+        from ..fidelity import assess
+
+        names = {id(i.feature): n for n, i in self.nodes.items() if i.feature is not None}
+        features = [i.feature for i in self.nodes.values() if i.feature is not None]
+
+        def lookup(feature: Feature) -> Result | None:
+            name = names.get(id(feature))
+            return self.result(name) if name is not None else feature.peek()
+
+        return assess(features, policy, lookup)
+
     def cancel(self) -> None:
         """Stop after the node currently computing (a running node cannot be interrupted)."""
         self._cancel.set()

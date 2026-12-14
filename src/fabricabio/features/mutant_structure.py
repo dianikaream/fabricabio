@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from ..engine import Feature, Result
+from ..fidelity.signals import SIGNALS_META_KEY, plddt_signal, signals_to_meta
 from .sequence import SequenceData, parse_mutation
 from .structure import StructureData
 
@@ -82,6 +83,10 @@ def mutant_structure_feature(
                 "builder": _identity(builder),
                 "mean_plddt": value.mean_plddt,
                 "note": "side chains rebuilt on the template backbone; backbone not re-predicted",
+                # pLDDT at the mutated sites is a cap, not a prediction; the signal records that.
+                SIGNALS_META_KEY: signals_to_meta(
+                    [plddt_signal(plddt, value.backend, sorted(mutated))]
+                ),
             },
         )
 

@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from ..engine import Feature, Result
+from ..fidelity.signals import SIGNALS_META_KEY, predictive_spread_signal, signals_to_meta
 from .gnm import GNMData
 from .md import MDData
 
@@ -166,7 +167,15 @@ def multifidelity_feature(
             value=data,
             uncertainty=uncertainty,
             fidelity="multifidelity",
-            meta={"rho": data.rho, "n_flagged": data.n_flagged, "threshold": data.threshold},
+            meta={
+                "rho": data.rho,
+                "n_flagged": data.n_flagged,
+                "threshold": data.threshold,
+                "reference_spread": model.spread,
+                SIGNALS_META_KEY: signals_to_meta(
+                    [predictive_spread_signal(data.std, model.spread, data.threshold, name)]
+                ),
+            },
         )
 
     return Feature(
