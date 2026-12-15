@@ -251,6 +251,28 @@ function pickResidue(n) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+// ---------------------------------------------------------------- adaptive run report
+const OUTCOME_LABEL = { md_computed: "MD run", md_reused: "MD reused", surrogate: "surrogate", deferred: "deferred", flagged: "flagged", failed: "failed" };
+function renderAdaptive(run) {
+  const box = $("adReport"), a = run.adaptive;
+  if (run.mode === "adaptive" && run.running) { box.textContent = "Adaptive run in progress — see the log below."; return; }
+  if (!a) return;
+  const c = a.counts;
+  let html = '<div class="kv"><span class="k">MD runs made</span><span>' + c.md_calls + '</span><span class="k">MD reused</span><span>' + c.md_reused +
+    '</span><span class="k">MD avoided</span><span>' + c.md_avoided + ' (' + c.surrogate + ' surrogate, ' + c.deferred + ' deferred, ' + c.flagged + ' flagged)</span>' +
+    '<span class="k">rounds / retrains</span><span>' + c.rounds + ' / ' + c.retrains + '</span></div>';
+  html += '<div class="subh" style="margin-top:8px">Per structure</div>';
+  for (const r of a.candidates) {
+    html += '<div style="margin-top:4px"><b>' + esc(r.name) + '</b> <span class="chip ' + (r.outcome === "failed" ? "error" : r.outcome === "md_computed" || r.outcome === "md_reused" ? "computed" : r.outcome === "surrogate" ? "cached" : "stale") + '">' + esc(OUTCOME_LABEL[r.outcome] || r.outcome) + "</span>" +
+      '<div class="muted">' + esc(r.reason || "") + (r.error ? " — " + esc(r.error) : "") + "</div></div>";
+  }
+  const st = Object.entries(a.stability || {});
+  if (st.length) html += '<div class="subh" style="margin-top:8px">ΔΔG</div>' + st.map(([k, v]) => '<div><b>' + esc(k.split("/")[0]) + "</b>: " + esc(v) + "</div>").join("");
+  if ((a.md_followup || []).length) html += '<div class="warn">Policy would still act on ' + a.md_followup.length + ' MD result(s) (e.g. not converged); longer MD runs are not part of the adaptive run yet.</div>';
+  html += '<div class="muted small" style="margin-top:6px">' + esc(a.note) + "</div>";
+  box.innerHTML = html;
+}
+
 // ---------------------------------------------------------------- state + actions
 function applyState(st) {
   S.state = st;
@@ -259,9 +281,10 @@ function applyState(st) {
   const run = st.run, pill = $("runPill");
   const failed = Object.keys(run.failed || {}).length;
   pill.className = "pill " + (run.running ? "running" : run.finished ? (failed ? "failed" : "done") : "idle");
-  pill.textContent = run.running ? "running " + (run.current || "") : run.finished ? (failed ? failed + " failed" : "done · " + run.computed.length + " computed, " + run.reused.length + " reused") : "idle — nothing computed this session";
+  pill.textContent = run.running ? (run.mode === "adaptive" ? "adaptive · " : "") + "running " + (run.current || "") : run.finished ? (failed ? failed + " failed" : run.adaptive ? "adaptive done · " + run.adaptive.counts.md_calls + " MD run, " + run.adaptive.counts.md_avoided + " avoided" : "done · " + run.computed.length + " computed, " + run.reused.length + " reused") : "idle — nothing computed this session";
   $("cancelBtn").hidden = !run.running;
-  $("runAllBtn").disabled = $("runSelBtn").disabled = run.running;
+  $("runAllBtn").disabled = $("runSelBtn").disabled = $("runAdaptiveBtn").disabled = run.running;
+  renderAdaptive(run);
   const selNode = S.selected && st.nodes.find((n) => n.name === S.selected);
   if (!selNode || selNode.status === "not_modeled") $("runSelBtn").disabled = true;
   if (S.tab === "scale") renderScale();
@@ -350,6 +373,12 @@ function select(name) { S.selected = name; S.lastShownKey = null; S._formVariant
 const edit = (op) => guarded(async () => { const r = await api("/api/edit", op); toast(r.label, true); applyState(r.state); });
 
 $("runAllBtn").onclick = () => guarded(async () => applyState((await api("/api/execute", {})).state));
+$("runAdaptiveBtn").onclick = () => guarded(async () => {
+  const num = (id) => ($(id).value === "" ? null : Number($(id).value));
+  const adaptive = { seed_count: num("adSeed") ?? 1, md_per_round: num("adPer") ?? 1 };
+  if (num("adBudget") !== null) adaptive.max_md_calls = num("adBudget");
+  applyState((await api("/api/execute", { adaptive })).state);
+});
 $("runSelBtn").onclick = () => guarded(async () => applyState((await api("/api/execute", { targets: [S.selected] })).state));
 $("cancelBtn").onclick = () => guarded(() => api("/api/cancel", {}));
 $("undoBtn").onclick = () => guarded(async () => applyState((await api("/api/undo", {})).state));

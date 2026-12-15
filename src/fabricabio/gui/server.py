@@ -4,7 +4,8 @@
 
 The page is a CAD-style workspace: feature tree + history on the left, a 3D
 viewport in the middle, properties on the right. Edits go to /api/edit and
-never compute; only the Run button (/api/execute) evaluates nodes.
+never compute; only the Run buttons (/api/execute) evaluate nodes. "Run adaptive"
+({"adaptive": {...}}) lets the fidelity controller decide where MD is spent.
 
 The server binds to 127.0.0.1 by default and only reads or writes design files
 inside its designs folder.
@@ -56,13 +57,53 @@ class Workspace:
             "designs": sorted(p.name for p in self.designs_dir.glob("*.json")),
         }
 
-    def execute(self, targets: list[str] | None, wait: bool) -> None:
+    def execute(
+        self, targets: list[str] | None, wait: bool, adaptive: dict[str, Any] | None = None
+    ) -> None:
+        """Run nodes. With adaptive (a dict of options, possibly empty) the fidelity
+        controller decides where MD is spent (DesignSession.run_adaptive) instead of
+        computing every requested node."""
         if self.session.run.running or (self._thread and self._thread.is_alive()):
             raise DesignError("a run is already in progress")
-        if wait:
+        if adaptive is not None:
+            policy, options = adaptive_options(adaptive)
+            if wait:
+                self.session.run_adaptive(policy, **options)
+            else:
+                self._thread = self.session.run_adaptive_async(policy, **options)
+        elif wait:
             self.session.execute(targets)
         else:
             self._thread = self.session.execute_async(targets)
+
+
+ADAPTIVE_INT_OPTIONS = ("seed_count", "max_md_calls", "md_per_round", "max_rounds")
+
+
+def adaptive_options(body: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """Validated run_adaptive keyword options (and policy) from a request's adaptive object.
+
+    Unknown keys are rejected. accept / refine, if given, replace the placeholder
+    thresholds of the default policy (both must be given together).
+    """
+    allowed = {*ADAPTIVE_INT_OPTIONS, "stability", "accept", "refine"}
+    unknown = set(body) - allowed
+    if unknown:
+        raise DesignError(f"unknown adaptive options: {', '.join(sorted(unknown))}")
+    options = {k: body[k] for k in ADAPTIVE_INT_OPTIONS if body.get(k) is not None}
+    if "stability" in body:
+        options["stability"] = bool(body["stability"])
+    policy = None
+    if ("accept" in body) != ("refine" in body):
+        raise DesignError("give accept and refine together")
+    if "accept" in body:
+        from ..fidelity import ThresholdPolicy
+
+        try:
+            policy = ThresholdPolicy(accept=float(body["accept"]), refine=float(body["refine"]))
+        except (TypeError, ValueError) as error:
+            raise DesignError(f"bad thresholds: {error}") from None
+    return policy, options
 
 
 def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
@@ -110,6 +151,9 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json(preview(ws.session))
                 if url.path == "/api/scales":
                     return self._json(scale_overview(ws.session))
+                if url.path == "/api/adaptive":
+                    report = ws.session.adaptive_report
+                    return self._json({"report": None if report is None else report.to_dict()})
                 if url.path == "/api/node":
                     return self._json(node_view(ws.session, query.get("name", "")))
                 if url.path == "/api/design":
@@ -132,7 +176,14 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json({"ok": s.redo(), "state": ws.state()})
                 if url.path == "/api/execute":
                     targets = body.get("targets") or None
-                    ws.execute(targets, bool(body.get("wait", False)))
+                    adaptive = body.get("adaptive")
+                    if adaptive is not None and adaptive is not False:
+                        adaptive = {} if adaptive is True else adaptive
+                        if not isinstance(adaptive, dict):
+                            raise DesignError("adaptive must be true or an object of options")
+                    else:
+                        adaptive = None
+                    ws.execute(targets, bool(body.get("wait", False)), adaptive)
                     return self._json({"ok": True, "state": ws.state()})
                 if url.path == "/api/cancel":
                     s.cancel()

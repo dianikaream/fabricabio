@@ -10,6 +10,12 @@
       not_computed  never computed with any key
       error         the last execute() failed at this node
       blocked       an upstream node failed
+* run_adaptive(...) is the controller-driven alternative to execute(): it computes
+  the cheap tiers (structure, GNM) for the wild type and every variant, then spends
+  MD only where the fidelity policy says RUN_MD, keeps surrogate predictions where it
+  accepts them, flags what it calls unreliable, and returns a counts-only report
+  (fabricabio.fidelity.adaptive). A variant's ddG is only computed when MD exists for
+  it and for the wild type.
 * execute(targets) evaluates the requested nodes (default: all) and only the
   ancestors they actually need: a node whose result is already in memory or on
   disk is reused and its inputs are not touched.
@@ -96,14 +102,16 @@ class RunState:
     skipped: dict[str, str] = field(default_factory=dict)  # requested but not modeled
     cancelled: bool = False
     log: list[str] = field(default_factory=list)
+    mode: str = "run"  # "run" (execute) or "adaptive" (run_adaptive)
+    adaptive: dict[str, Any] | None = None  # the adaptive report, once the run finished
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "running": self.running, "started": self.started, "finished": self.finished,
             "targets": self.targets, "current": self.current, "computed": self.computed,
             "reused": self.reused, "failed": self.failed, "skipped": self.skipped,
-            "cancelled": self.cancelled,
-            "log": self.log[-50:],
+            "cancelled": self.cancelled, "mode": self.mode, "adaptive": self.adaptive,
+            "log": self.log[-80:],
         }
 
 
@@ -188,6 +196,7 @@ class DesignSession:
         self._lock = threading.RLock()
         self._cancel = threading.Event()
         self.run = RunState()
+        self.adaptive_report: Any = None  # AdaptiveReport of the last run_adaptive, if any
         self.revision = 0
         self.doc = doc.validated()
         self.nodes = build_graph(self.doc, self.registry)
@@ -449,6 +458,179 @@ class DesignSession:
             run.running = False
             run.finished = time.time()
         return run
+
+    # -- adaptive execution ------------------------------------------------------
+
+    def _adaptive_groups(self) -> list[str]:
+        """Names of the structures an adaptive run may spend MD on: the target, then variants."""
+        groups = [g for g in [self.doc.target.name, *(v.name for v in self.doc.variants)]
+                  if f"{g}/md" in self.nodes and self.nodes[f"{g}/md"].feature is not None]
+        if not groups:
+            raise DesignError("an adaptive run needs a protein target with MD enabled")
+        return groups
+
+    def _lookup(self, feature: Feature) -> Result | None:
+        """A result held in memory or the disk cache for the feature's current key."""
+        key = feature.key()
+        result = self._memory.get(key)
+        if result is None and self.cache is not None:
+            result = self.cache.get(key)
+            if result is not None:
+                self._memory[key] = result
+        return result
+
+    def _adaptive_prepare(self, options: dict[str, Any]) -> list[str]:
+        for key in ("seed_count", "md_per_round", "max_rounds"):
+            value = options.get(key, 1)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                raise DesignError(f"{key} must be a whole number of at least 1")
+        budget = options.get("max_md_calls")
+        if budget is not None and (
+            not isinstance(budget, int) or isinstance(budget, bool) or budget < 0
+        ):
+            raise DesignError("max_md_calls must be a whole number >= 0, or empty for no limit")
+        return self._adaptive_groups()
+
+    def run_adaptive(
+        self,
+        policy: Any = None,
+        *,
+        seed_count: int = 1,
+        max_md_calls: int | None = None,
+        md_per_round: int = 1,
+        max_rounds: int = 20,
+        stability: bool = True,
+        surrogate_factory: Any = None,
+        on_retrain: Any = None,
+    ) -> Any:
+        """Run the design the way the fidelity controller decides, not everything at once.
+
+        Cheap tiers first (structure, GNM) for the target and every variant; then MD
+        only where the policy says RUN_MD (seed_count structures first, so a surrogate
+        has data), most uncertain first, md_per_round at a time, within max_md_calls
+        new MD runs; new MD retrains the surrogate. Candidates the policy accepts keep
+        their surrogate prediction (no MD, so no ddG), flagged ones are recorded as
+        unreliable. stability=True then computes the ddG of every variant that has MD
+        for both itself and the wild type. Returns the AdaptiveReport (counts only);
+        it is also kept in self.adaptive_report and self.run.adaptive.
+        """
+        from ..features.gnm import gnm_feature
+        from ..fidelity import Candidate
+        from ..fidelity import run_adaptive as run_adaptive_engine
+
+        options = {"seed_count": seed_count, "max_md_calls": max_md_calls,
+                   "md_per_round": md_per_round, "max_rounds": max_rounds}
+        with self._lock:
+            if self.run.running:
+                raise DesignError("a run is already in progress")
+            groups = self._adaptive_prepare(options)
+            nodes = dict(self.nodes)
+            self.run = RunState(running=True, started=time.time(), mode="adaptive",
+                                targets=[f"{g}/md" for g in groups])
+            self._cancel.clear()
+        run = self.run
+        cache = _SessionCache(self._memory, self.cache)
+        names = {id(i.feature): n for n, i in nodes.items() if i.feature is not None}
+
+        def evaluate(feature: Feature) -> Result:
+            name = names.get(id(feature))
+            key = feature.key()
+            held = cache.get(key)
+            if held is not None:
+                if name is not None:
+                    run.reused.append(name)
+                    self._ever[name] = key
+                    self._errors.pop(name, None)
+                return held
+            run.current = name or feature.name
+            t0 = time.time()
+            try:
+                result = feature.evaluate(cache)
+            except Exception as error:
+                message = f"{type(error).__name__}: {error}"
+                if name is not None:
+                    self._errors[name] = (key, message)
+                    run.failed[name] = message
+                run.log.append(f"FAILED {feature.name}: {message}")
+                raise
+            finally:
+                run.current = None
+            if name is not None:
+                self._ever[name] = key
+                self._errors.pop(name, None)
+                run.computed.append(name)
+                run.log.append(f"computed {name} in {time.time() - t0:.1f}s")
+            return result
+
+        report = None
+        try:
+            candidates = [
+                Candidate(g, gnm_feature(f"{g}/gnm", nodes[f"{g}/structure"].feature),
+                          nodes[f"{g}/md"].feature)
+                for g in groups
+            ]
+            report = run_adaptive_engine(
+                candidates, policy=policy, evaluate=evaluate, lookup=self._lookup,
+                seed_count=seed_count, max_md_calls=max_md_calls, md_per_round=md_per_round,
+                max_rounds=max_rounds, surrogate_factory=surrogate_factory,
+                on_retrain=on_retrain, on_event=run.log.append,
+                should_cancel=self._cancel.is_set,
+            )
+            run.cancelled = report.cancelled
+            if stability:
+                self._adaptive_stability(report, nodes, evaluate, run)
+            report.node_decisions = [
+                {"node": d.node, "action": d.action.value, "reason": d.reason,
+                 "driver": None if d.driver is None else d.driver.value, "score": d.score}
+                for d in self.fidelity_decisions(policy)
+            ]
+            run.log.append("adaptive run: " + report.summary())
+            self.adaptive_report = report
+            run.adaptive = report.to_dict()
+        finally:
+            run.running = False
+            run.finished = time.time()
+        return report
+
+    def _adaptive_stability(
+        self, report: Any, nodes: dict[str, NodeInfo], evaluate: Any, run: RunState
+    ) -> None:
+        """ddG only where both MD results exist; the reason is recorded where they do not."""
+        wt = self.doc.target.name
+        for v in self.doc.variants:
+            name = f"{v.name}/stability"
+            info = nodes.get(name)
+            if info is None or info.feature is None:
+                continue
+            missing = [
+                g for g in (wt, v.name)
+                if f"{g}/md" not in nodes or self._lookup(nodes[f"{g}/md"].feature) is None
+            ]
+            if missing:
+                reason = (f"not computed: no MD for {', '.join(missing)} (the adaptive run kept "
+                          "the surrogate, deferred or flagged it); run MD there to get a ddG")
+                run.skipped[name] = reason
+                report.stability[name] = reason
+            elif self._cancel.is_set():
+                report.stability[name] = "not computed: run cancelled"
+            else:
+                try:
+                    already = self._lookup(info.feature) is not None
+                    evaluate(info.feature)
+                    report.stability[name] = "reused" if already else "computed"
+                except Exception as error:
+                    report.stability[name] = f"failed: {type(error).__name__}: {error}"
+
+    def run_adaptive_async(self, policy: Any = None, **options: Any) -> threading.Thread:
+        with self._lock:
+            if self.run.running:
+                raise DesignError("a run is already in progress")
+            self._adaptive_prepare(options)
+        thread = threading.Thread(
+            target=self.run_adaptive, args=(policy,), kwargs=options, daemon=True
+        )
+        thread.start()
+        return thread
 
     def execute_async(self, targets: list[str] | None = None) -> threading.Thread:
         with self._lock:

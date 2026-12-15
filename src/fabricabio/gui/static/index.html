@@ -25,6 +25,7 @@
   <span class="spacer"></span>
   <span id="runPill" class="pill idle">idle</span>
   <button class="btn" id="runSelBtn" title="Compute the selected node and what it needs">Run selected</button>
+  <button class="btn" id="runAdaptiveBtn" title="Let the fidelity controller decide where MD is spent (cheap tiers first, MD only where it says so)">Run adaptive</button>
   <button class="btn primary" id="runAllBtn" title="Compute every stale / not computed node">▶ Run all</button>
   <button class="btn danger" id="cancelBtn" hidden>Stop after current node</button>
 </header>
@@ -83,6 +84,17 @@
     <section class="panel" id="nodePanel">
       <div class="panel-h">Selected node</div>
       <div id="nodeCard" class="pad muted">Select a node in the feature tree.</div>
+    </section>
+    <section class="panel" id="adaptivePanel">
+      <div class="panel-h">Adaptive run <span class="muted small">placeholder thresholds, not calibrated</span></div>
+      <div class="pad form">
+        <div class="row">
+          <label>MD seeds <input id="adSeed" type="number" min="1" step="1" value="1" style="width:56px" title="Structures that run MD first, so the surrogate has data" /></label>
+          <label>MD budget <input id="adBudget" type="number" min="0" step="1" placeholder="none" style="width:64px" title="Most new MD runs allowed; empty = no limit" /></label>
+          <label>MD per round <input id="adPer" type="number" min="1" step="1" value="1" style="width:56px" title="MD runs started before the surrogate is retrained" /></label>
+        </div>
+        <div id="adReport" class="muted small">No adaptive run yet. Counts only: no accuracy or time saving is claimed.</div>
+      </div>
     </section>
     <section class="panel">
       <div class="panel-h">Target</div>
