@@ -8,12 +8,22 @@ extract: read the signals off any node Result (from Result.meta when the node
 policy: the controller interface that decides per node whether to keep the
     result, use the surrogate, run MD, or flag the node as unreliable. Only a
     placeholder threshold policy exists so far; nothing is calibrated.
+adaptive: run_adaptive() acts on those decisions for a set of candidate
+    structures: cheap tiers first, MD only where the policy says RUN_MD, new MD
+    results retrain the surrogate, and a report of counts says what ran and why.
 
 The surrogate the policy can choose lives in features/surrogate.py (a
 gradient-boosted ensemble on cheap GNM features predicting MD RMSF, node kind
 "surrogate") next to the older two-fidelity GP (features/multifidelity.py).
 """
 
+from .adaptive import (
+    AdaptiveReport,
+    Candidate,
+    CandidateReport,
+    Outcome,
+    run_adaptive,
+)
 from .extract import signals_from_result
 from .policy import (
     Action,
@@ -39,9 +49,13 @@ from .signals import (
 __all__ = [
     "SIGNALS_META_KEY",
     "Action",
+    "AdaptiveReport",
+    "Candidate",
+    "CandidateReport",
     "Decision",
     "FidelityPolicy",
     "NodeView",
+    "Outcome",
     "SignalKind",
     "ThresholdPolicy",
     "UncertaintySignal",
@@ -52,6 +66,7 @@ __all__ = [
     "node_view",
     "plddt_signal",
     "predictive_spread_signal",
+    "run_adaptive",
     "signals_from_result",
     "signals_to_meta",
 ]
