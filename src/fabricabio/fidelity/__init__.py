@@ -11,6 +11,9 @@ policy: the controller interface that decides per node whether to keep the
 adaptive: run_adaptive() acts on those decisions for a set of candidate
     structures: cheap tiers first, MD only where the policy says RUN_MD, new MD
     results retrain the surrogate, and a report of counts says what ran and why.
+calibration: do reported uncertainties match observed errors? Coverage, z-scores,
+    reliability bins and data-driven thresholds from (predicted, std, observed);
+    validation/m2_calibration.py applies it to the surrogate on real GB1 MD.
 
 The surrogate the policy can choose lives in features/surrogate.py (a
 gradient-boosted ensemble on cheap GNM features predicting MD RMSF, node kind
@@ -23,6 +26,13 @@ from .adaptive import (
     CandidateReport,
     Outcome,
     run_adaptive,
+)
+from .calibration import (
+    CalibrationMetrics,
+    ThresholdSuggestion,
+    calibration_metrics,
+    suggest_accept_threshold,
+    suggest_std_threshold,
 )
 from .extract import signals_from_result
 from .policy import (
@@ -50,6 +60,7 @@ __all__ = [
     "SIGNALS_META_KEY",
     "Action",
     "AdaptiveReport",
+    "CalibrationMetrics",
     "Candidate",
     "CandidateReport",
     "Decision",
@@ -58,8 +69,10 @@ __all__ = [
     "Outcome",
     "SignalKind",
     "ThresholdPolicy",
+    "ThresholdSuggestion",
     "UncertaintySignal",
     "assess",
+    "calibration_metrics",
     "ensemble_disagreement_signal",
     "error_bar_signal",
     "md_convergence_signal",
@@ -69,4 +82,6 @@ __all__ = [
     "run_adaptive",
     "signals_from_result",
     "signals_to_meta",
+    "suggest_accept_threshold",
+    "suggest_std_threshold",
 ]
