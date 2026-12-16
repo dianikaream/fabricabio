@@ -388,6 +388,34 @@ def markdown(r: dict) -> str:
             f"scores seen {th['per_structure_scores']}; "
             f"Spearman(score, RMSE) {_fmt(th['score_vs_rmse_spearman'])}.",
         ]
+    th2 = th.get("per_structure_accept") or {}
+    lines += [
+        "", "## Threshold decision", "",
+        ("- Per-structure accept threshold: NOT changed. "
+         f"No score level qualified ({th2.get('rule', 'n/a')}), so ThresholdPolicy keeps its "
+         "placeholders (accept 0.2, refine 0.6, structure flag at mean pLDDT < 50).")
+        if th2.get("threshold") is None else
+        ("- Per-structure accept threshold suggested by the data: "
+         f"{_fmt(th2['threshold'])} ({th2['rule']}); see the JSON for the evidence."),
+        "- Evidence: "
+        f"{len(r['structures'])} structures x {len(r['md_settings']) and r['n_md_results']} MD "
+        "runs (2 replica seeds each). A dozen structures of one small protein at tens of "
+        "picoseconds is a small sample: these numbers are evidence, not a law.",
+        "",
+        "## What this does and does not show",
+        "",
+        "- The MD is short (tens of ps). Per-residue RMSF from such a run is dominated by fast "
+        "local motion; the replica comparison above measures how much even that varies between "
+        "two seeds.",
+        "- Leave-one-structure-out here holds out a point mutant of the SAME protein, so the "
+        "structures are nearly identical. It says nothing about a new protein.",
+        "- Compare the surrogate's RMSE with the baseline row above before reading anything into "
+        "the correlation: predicting the mean profile of the other structures is a strong "
+        "baseline when every structure is a point mutant of one another.",
+        "- No accuracy or compute-saving claim is made from the adaptive counts; the wall-time "
+        "numbers are the measured production time of the MD runs involved, nothing more.",
+        "",
+    ]
     lines += ["", "## Adaptive run on the real set (MD served from the cache)", ""]
     for label, a in r["adaptive"].items():
         lines += [
