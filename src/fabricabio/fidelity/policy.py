@@ -80,13 +80,16 @@ class ThresholdPolicy:
        (MD convergence, surrogate spread, a sampling-only error bar), otherwise
        FLAG_UNRELIABLE.
 
-    The default thresholds are uncalibrated placeholders.
+    The default thresholds are uncalibrated placeholders. fidelity/thresholds.py builds
+    a policy from calibration output instead (default_policy(), CalibratedThresholds),
+    keeping these placeholders for every field the calibration could not set.
     """
 
     name = "threshold-placeholder"
 
     def __init__(
-        self, accept: float = 0.2, refine: float = 0.6, structure_unreliable: float = 0.5
+        self, accept: float = 0.2, refine: float = 0.6, structure_unreliable: float = 0.5,
+        residue_std_angstrom: float | None = None,
     ) -> None:
         for label, x in (
             ("accept", accept),
@@ -97,9 +100,16 @@ class ThresholdPolicy:
                 raise ValueError(f"{label} must be in [0, 1], got {x!r}")
         if accept > refine:
             raise ValueError("accept must not exceed refine")
+        if residue_std_angstrom is not None and residue_std_angstrom < 0:
+            raise ValueError("residue_std_angstrom must be >= 0 or None")
         self.accept = accept
         self.refine = refine
         self.structure_unreliable = structure_unreliable
+        # Per-residue adaptive mode only (fidelity/peresidue.py): a residue region wants MD
+        # when the surrogate's mean per-residue std over it (angstroms) exceeds this.
+        # None = placeholder: the surrogate's own per-residue flags decide.
+        self.residue_std_angstrom = residue_std_angstrom
+        self.thresholds = None  # CalibratedThresholds this policy was built from, if any
 
     def _decision(self, node: NodeView, action: Action, reason: str,
                   signal: UncertaintySignal | None = None) -> Decision:

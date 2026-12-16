@@ -42,6 +42,7 @@ from ..engine import Feature, Result
 from ..fidelity.signals import SIGNALS_META_KEY, predictive_spread_signal, signals_to_meta
 from .gnm import GNMData
 from .md import MDData
+from .md_region import RegionMDData
 
 FEATURE_NAMES = ("gnm_rel_rmsf", "contacts", "position", "terminal_distance")
 TERMINAL_CAP = 10  # residues; beyond this a residue counts as "interior"
@@ -280,7 +281,9 @@ def surrogate_feature(
     """Predict the MD RMSF profile of target (a gnm node) from cheap features.
 
     training: (gnm node, md node) pairs of structures where MD has been run; the
-    two nodes of a pair must describe the same structure (same residue count).
+    two nodes of a pair must describe the same structure (same residue count). The
+    second node may also be an md_region node (features/md_region.py): then only the
+    region's residues are training rows (the per-residue adaptive mode).
     A residue is flagged for MD when its std exceeds threshold_fraction times
     the spread of the training RMSF (a placeholder threshold, like the
     multifidelity node's), or when it is out of the training domain.
@@ -300,9 +303,16 @@ def surrogate_feature(
         *train_results, target_result = upstream
         xs, ys = [], []
         for low, high in zip(train_results[0::2], train_results[1::2], strict=True):
-            if not isinstance(high.value, MDData):
-                raise TypeError("the second node of each training pair must be an md node")
             features = cheap_features(low.value)
+            if isinstance(high.value, RegionMDData):
+                # partial label: only the residues of the region got MD
+                if high.value.n_residues != len(features):
+                    raise ValueError(
+                        "a training pair's gnm and md_region nodes differ in residue count")
+                features = features[list(high.value.residues)]
+            elif not isinstance(high.value, MDData):
+                raise TypeError(
+                    "the second node of each training pair must be an md or md_region node")
             rmsf = np.array(high.value.rmsf_angstrom, dtype=float)
             if len(features) != len(rmsf):
                 raise ValueError("a training pair's gnm and md nodes differ in residue count")

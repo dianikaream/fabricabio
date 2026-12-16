@@ -83,16 +83,33 @@ ADAPTIVE_INT_OPTIONS = ("seed_count", "max_md_calls", "md_per_round", "max_round
 def adaptive_options(body: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
     """Validated run_adaptive keyword options (and policy) from a request's adaptive object.
 
-    Unknown keys are rejected. accept / refine, if given, replace the placeholder
-    thresholds of the default policy (both must be given together).
+    Unknown keys are rejected. accept / refine, if given, replace the thresholds of the
+    default policy (both must be given together); without them the session uses
+    fidelity.default_policy() (calibrated thresholds where a calibration file exists).
+    allocation "residue" spends MD per residue region (region_size residues, budget
+    max_md_residues, residue_threshold in angstroms); the default is "structure".
     """
-    allowed = {*ADAPTIVE_INT_OPTIONS, "stability", "accept", "refine", "ml_potential"}
+    allowed = {*ADAPTIVE_INT_OPTIONS, "stability", "accept", "refine", "ml_potential",
+               "allocation", "region_size", "max_md_residues", "residue_threshold"}
     unknown = set(body) - allowed
     if unknown:
         raise DesignError(f"unknown adaptive options: {', '.join(sorted(unknown))}")
     options = {k: body[k] for k in ADAPTIVE_INT_OPTIONS if body.get(k) is not None}
     if "stability" in body:
         options["stability"] = bool(body["stability"])
+    allocation = body.get("allocation")
+    if allocation:
+        if allocation not in ("structure", "residue"):
+            raise DesignError("allocation must be 'structure' or 'residue'")
+        options["allocation"] = allocation
+    for key in ("region_size", "max_md_residues"):
+        if body.get(key) is not None:
+            options[key] = body[key]
+    if body.get("residue_threshold") is not None:
+        try:
+            options["residue_threshold"] = float(body["residue_threshold"])
+        except (TypeError, ValueError):
+            raise DesignError("residue_threshold must be a number (angstroms)") from None
     ml = body.get("ml_potential")
     if ml:
         sizes = {f"mace-off23-{size}": size for size in ("small", "medium", "large")}

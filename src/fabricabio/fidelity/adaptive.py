@@ -39,9 +39,16 @@ The report holds COUNTS and reasons only: how many MD runs were made, reused fro
 cache, and avoided. It makes no accuracy or time-saving claim; that needs the
 calibration and held-out-MD work still listed under Milestone 2.
 
-Honest limits: MD runs on a whole structure, so the decision is per candidate; the
-surrogate's per-residue flags are reported but not acted on residue by residue. The
-policy thresholds are the uncalibrated placeholders of ThresholdPolicy.
+Per-residue mode (allocation="residue", fidelity/peresidue.py): the same loop, but
+the unit MD is spent on is a residue region of a structure, ranked by the surrogate's
+per-residue std, with the budget in residues; region MD results train the surrogate
+as partial labels. The default (allocation="structure") is unchanged.
+
+Honest limits: in the default mode MD runs on a whole structure, so the decision is
+per candidate. In the residue mode the only region executor is masked full-structure
+MD, so it saves no compute yet. ThresholdPolicy() defaults to the placeholder
+thresholds; fidelity/thresholds.default_policy() uses calibrated ones where a
+calibration produced them (DesignSession does).
 """
 
 from __future__ import annotations
@@ -68,6 +75,8 @@ class Outcome(StrEnum):
     DEFERRED = "deferred"  # policy wanted MD, but none could be run; surrogate is provisional
     FLAGGED = "flagged"  # policy flagged it unreliable; no MD, no surrogate accepted
     FAILED = "failed"  # a step raised; see error
+    # per-residue mode only: some residue regions got MD, the rest kept the surrogate
+    PARTIAL_MD = "partial_md"
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,9 @@ class Candidate:
     gnm: Feature
     md: Feature
     ml: Feature | None = None  # optional ML-potential node of the same structure
+    # Per-residue mode: residues -> a node giving MD RMSF of those residues only. None:
+    # features/md_region.region_md_feature on md (masked full MD, no compute saved).
+    region_md: Callable[[tuple[int, ...]], Feature] | None = None
 
 
 @dataclass
@@ -102,6 +114,8 @@ class CandidateReport:
     ml_score_kind: str | None = None
     ml_fidelity: str | None = None
     ml_error: str | None = None
+    residues_md: int | None = None  # per-residue mode: residues with MD labels at the end
+    n_residues: int | None = None
     error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -129,6 +143,17 @@ class AdaptiveReport:
     # (e.g. "MD not converged"): longer MD runs are not part of the adaptive run yet.
     md_followup: list[dict[str, Any]] = field(default_factory=list)
     stability: dict[str, str] = field(default_factory=dict)  # filled in by DesignSession
+    # "structure" (default: MD per whole structure) or "residue" (MD per residue region,
+    # fidelity/peresidue.py). The fields below are used by the residue mode only.
+    allocation: str = "structure"
+    regions: list[dict[str, Any]] = field(default_factory=list)  # one entry per region
+    labels: dict[str, list[int]] = field(default_factory=dict)  # residues with MD, per cand.
+    md_residues_computed: int = 0  # residues that got MD in this run (seeds + regions)
+    md_residues_reused: int = 0  # residues whose MD was already available
+    region_md_calls: int = 0  # region MD nodes evaluated
+    # structures whose full MD was computed only to serve regions (masked executor):
+    # the real compute behind the residue mode with that executor
+    masked_full_md: list[str] = field(default_factory=list)
     node_decisions: list[dict[str, Any]] = field(default_factory=list)  # filled in by DesignSession
 
     def _count(self, outcome: Outcome) -> int:
@@ -164,8 +189,31 @@ class AdaptiveReport:
             "ml_evaluations": self.ml_evaluations,
         }
 
-    def to_dict(self) -> dict[str, Any]:
+    def residue_counts(self) -> dict[str, int]:
+        """Per-residue mode: residue-level counts (all zero in structure mode)."""
+        status = [r.get("status") for r in self.regions]
         return {
+            "regions": len(self.regions),
+            "regions_md": status.count("md"),
+            "regions_reused": status.count("reused"),
+            "regions_surrogate": status.count("surrogate"),
+            "regions_deferred": status.count("deferred"),
+            "regions_flagged": status.count("flagged"),
+            "regions_failed": status.count("failed"),
+            "md_residues_computed": self.md_residues_computed,
+            "md_residues_reused": self.md_residues_reused,
+            "region_md_calls": self.region_md_calls,
+            "full_md_runs_behind_regions": len(self.masked_full_md),
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        extra: dict[str, Any] = {}
+        if self.allocation == "residue":
+            extra = {"residue_counts": self.residue_counts(), "regions": self.regions,
+                     "labels": self.labels, "masked_full_md": self.masked_full_md}
+        return {
+            "allocation": self.allocation,
+            **extra,
             "policy": self.policy,
             "settings": self.settings,
             "counts": self.counts(),
@@ -178,13 +226,26 @@ class AdaptiveReport:
             "stability": self.stability,
             "node_decisions": self.node_decisions,
             "note": (
-                "counts only: no accuracy or time saving is claimed; the surrogate is not "
-                "validated on real MD and the policy thresholds are uncalibrated placeholders"
+                "counts only: no accuracy or time saving is claimed; the surrogate does not "
+                "beat a mean-profile baseline on real GB1 MD (validation/m2_ranking.md), and "
+                "thresholds are placeholders unless the policy name says calibrated"
             ),
         }
 
     def summary(self) -> str:
         c = self.counts()
+        if self.allocation == "residue":
+            rc = self.residue_counts()
+            return (
+                f"{c['candidates']} candidates, {rc['regions']} regions: "
+                f"{rc['regions_md']} region MD, {rc['regions_reused']} reused, "
+                f"{rc['regions_surrogate']} on surrogate, {rc['regions_deferred']} deferred, "
+                f"{rc['regions_flagged']} flagged, {rc['regions_failed']} failed; "
+                f"{rc['md_residues_computed']} residues got MD "
+                f"({c['md_calls']} whole-structure seed/complete MD, "
+                f"{rc['full_md_runs_behind_regions']} full MD runs behind masked regions); "
+                f"{c['rounds']} round(s), {c['retrains']} retrain(s)"
+            )
         return (
             f"{c['candidates']} candidates: {c['md_calls']} MD run, {c['md_reused']} MD reused, "
             f"{c['surrogate']} on surrogate, {c['deferred']} deferred, {c['flagged']} flagged, "
@@ -230,8 +291,18 @@ def run_adaptive(
     on_retrain: Callable[[int, int, list[str]], None] | None = None,
     on_event: Callable[[str], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    allocation: str = "structure",
+    region_size: int = 8,
+    max_md_residues: int | None = None,
+    residue_threshold: float | None = None,
+    region_scorer: Callable[[str, tuple[int, ...], Any], float] | None = None,
 ) -> AdaptiveReport:
     """Run the adaptive loop described in the module docstring.
+
+    allocation: "structure" (default, unchanged behaviour: MD per whole structure) or
+        "residue" (MD per residue region; see fidelity/peresidue.py, which takes
+        region_size, max_md_residues, residue_threshold and region_scorer, and reads
+        md_per_round as regions per round).
 
     evaluate(feature) computes a node (default Feature.evaluate with no disk cache);
         a design session passes one backed by its caches. It may raise: the candidate
@@ -246,6 +317,22 @@ def run_adaptive(
     on_retrain(round, n_training_structures, new_md_candidate_names): called when new MD
         results have joined the training set, just before the surrogate is rebuilt.
     """
+    if allocation == "residue":
+        from .peresidue import run_adaptive_residues
+
+        return run_adaptive_residues(
+            candidates, policy=policy, evaluate=evaluate, lookup=lookup,
+            seed_count=seed_count, max_md_calls=max_md_calls, max_md_residues=max_md_residues,
+            md_per_round=md_per_round, max_rounds=max_rounds, region_size=region_size,
+            residue_threshold=residue_threshold, region_scorer=region_scorer,
+            surrogate_factory=surrogate_factory, on_retrain=on_retrain, on_event=on_event,
+            should_cancel=should_cancel,
+        )
+    if allocation != "structure":
+        raise ValueError(f"allocation must be 'structure' or 'residue', got {allocation!r}")
+    if max_md_residues is not None or residue_threshold is not None or region_scorer is not None:
+        raise ValueError("max_md_residues, residue_threshold and region_scorer apply only to "
+                         "allocation='residue'")
     if seed_count < 1 or md_per_round < 1 or max_rounds < 1:
         raise ValueError("seed_count, md_per_round and max_rounds must be at least 1")
     if max_md_calls is not None and max_md_calls < 0:

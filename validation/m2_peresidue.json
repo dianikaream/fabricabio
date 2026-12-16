@@ -1,0 +1,584 @@
+{
+  "schema": "fabricabio.m2_peresidue/1",
+  "structures": [
+    "WT",
+    "T2A",
+    "L5A",
+    "K10A",
+    "T16A",
+    "D22A",
+    "T25A",
+    "F30A",
+    "Y33A",
+    "G38A",
+    "D46A",
+    "V54A"
+  ],
+  "n_structures": 12,
+  "n_residues_per_structure": 56,
+  "n_residues": 672,
+  "md_results": 24,
+  "replica_noise_rmse": 0.1545,
+  "thresholds": {
+    "file": "validation/calibrated_thresholds.json",
+    "policy_name": "threshold-calibrated(residue_std_angstrom)",
+    "schema": "fabricabio.calibrated_thresholds/1",
+    "accept": {
+      "value": 0.2,
+      "calibrated": false,
+      "source": "placeholder: calibration found no per-structure score level whose nodes all stayed within tolerance",
+      "evidence": {
+        "threshold": null,
+        "tolerance": 0.15451314806421937,
+        "covered": 0,
+        "n": 12,
+        "observed_error_below": null,
+        "rule": "largest score s with every node scored <= s having error <= 0.154513"
+      }
+    },
+    "refine": {
+      "value": 0.6,
+      "calibrated": false,
+      "source": "placeholder (uncalibrated default of ThresholdPolicy)",
+      "evidence": {}
+    },
+    "structure_unreliable": {
+      "value": 0.5,
+      "calibrated": false,
+      "source": "placeholder (uncalibrated default of ThresholdPolicy)",
+      "evidence": {}
+    },
+    "residue_std_angstrom": {
+      "value": 0.19600871535415068,
+      "calibrated": true,
+      "source": "suggest_std_threshold (validation/m2_calibration.json)",
+      "evidence": {
+        "threshold": 0.19600871535415068,
+        "tolerance": 0.15451314806421937,
+        "covered": 672,
+        "n": 672,
+        "observed_error_below": 0.13414695467693852,
+        "rule": "largest std t with RMSE(|error| for std <= t) <= 0.154513, at least 10 points"
+      }
+    },
+    "provenance": {
+      "source": "validation/m2_calibration.json",
+      "tolerance_angstrom": 0.15451314806421937,
+      "tolerance_source": "per-residue RMS RMSF difference between replica seeds 0 and 1 (MD's own run-to-run noise)",
+      "note": "refine and the structure flag have no calibration yet and keep their placeholders"
+    }
+  },
+  "calibrated_policy_runs": {
+    "note": "no MD budget; seeds 2; canonical candidate order",
+    "structure": {
+      "summary": "12 candidates: 12 MD run, 0 MD reused, 0 on surrogate, 0 deferred, 0 flagged, 0 failed; 0 MD runs avoided; 10 round(s), 9 retrain(s)",
+      "counts": {
+        "candidates": 12,
+        "md_calls": 12,
+        "md_reused": 0,
+        "md_avoided": 0,
+        "surrogate": 0,
+        "deferred": 0,
+        "flagged": 0,
+        "failed": 0,
+        "rounds": 10,
+        "surrogate_fits": 55,
+        "retrains": 9,
+        "ml_evaluations": 0
+      }
+    },
+    "residue": {
+      "summary": "12 candidates, 84 regions: 21 region MD, 0 reused, 63 on surrogate, 0 deferred, 0 flagged, 0 failed; 168 residues got MD (2 whole-structure seed/complete MD, 7 full MD runs behind masked regions); 2 round(s), 1 retrain(s)",
+      "residue_counts": {
+        "regions": 84,
+        "regions_md": 21,
+        "regions_reused": 0,
+        "regions_surrogate": 63,
+        "regions_deferred": 0,
+        "regions_flagged": 0,
+        "regions_failed": 0,
+        "md_residues_computed": 168,
+        "md_residues_reused": 0,
+        "region_md_calls": 7,
+        "full_md_runs_behind_regions": 7
+      },
+      "threshold_angstrom": 0.19600871535415068,
+      "region_scores_seen": [
+        0.13,
+        0.134,
+        0.135,
+        0.137,
+        0.139,
+        0.14,
+        0.249
+      ]
+    }
+  },
+  "main": {
+    "budget_residues": 336,
+    "budget_structures_equivalent": 6,
+    "region_size": 8,
+    "orders": 20,
+    "seed_structures": 2,
+    "strategies": {
+      "structure": {
+        "rmse_seed0_mean_over_orders": 0.1455,
+        "rmse_seed1_mean_over_orders": 0.1183,
+        "label_mean_baseline_rmse_seed0": 0.1432,
+        "rmse_seed0_per_order": [
+          0.135,
+          0.1403,
+          0.1679,
+          0.1265,
+          0.1601,
+          0.1356,
+          0.1483,
+          0.1343,
+          0.1438,
+          0.1376,
+          0.1298,
+          0.1921,
+          0.1701,
+          0.0913,
+          0.1338,
+          0.1345,
+          0.1691,
+          0.1385,
+          0.1666,
+          0.1558
+        ],
+        "labelled_residues_mean": 336.0,
+        "structures_touched_mean": 6.0,
+        "rounds_mean": 5.0
+      },
+      "residue_std": {
+        "rmse_seed0_mean_over_orders": 0.1008,
+        "rmse_seed1_mean_over_orders": 0.1004,
+        "label_mean_baseline_rmse_seed0": 0.0983,
+        "rmse_seed0_per_order": [
+          0.1013,
+          0.102,
+          0.1029,
+          0.0841,
+          0.1408,
+          0.1076,
+          0.0935,
+          0.0992,
+          0.0964,
+          0.0897,
+          0.0864,
+          0.0873,
+          0.0913,
+          0.0955,
+          0.1005,
+          0.123,
+          0.0848,
+          0.1077,
+          0.1112,
+          0.1099
+        ],
+        "labelled_residues_mean": 336.0,
+        "structures_touched_mean": 12.0,
+        "rounds_mean": 5.0
+      },
+      "residue_random": {
+        "rmse_seed0_mean_over_orders": 0.1417,
+        "rmse_seed1_mean_over_orders": 0.1226,
+        "label_mean_baseline_rmse_seed0": 0.1397,
+        "rmse_seed0_per_order": [
+          0.1489,
+          0.1545,
+          0.1609,
+          0.1339,
+          0.1008,
+          0.1328,
+          0.1291,
+          0.1734,
+          0.1326,
+          0.1276,
+          0.1466,
+          0.1353,
+          0.1898,
+          0.1079,
+          0.1836,
+          0.1441,
+          0.1669,
+          0.1121,
+          0.1166,
+          0.136
+        ],
+        "labelled_residues_mean": 336.0,
+        "structures_touched_mean": 11.85,
+        "rounds_mean": 5.0
+      },
+      "residue_oracle": {
+        "rmse_seed0_mean_over_orders": 0.0657,
+        "rmse_seed1_mean_over_orders": 0.0862,
+        "label_mean_baseline_rmse_seed0": 0.0622,
+        "rmse_seed0_per_order": [
+          0.0647,
+          0.066,
+          0.0692,
+          0.0685,
+          0.0627,
+          0.0665,
+          0.0685,
+          0.0625,
+          0.0648,
+          0.067,
+          0.065,
+          0.0653,
+          0.064,
+          0.0644,
+          0.0631,
+          0.0628,
+          0.0654,
+          0.0689,
+          0.0679,
+          0.0665
+        ],
+        "labelled_residues_mean": 336.0,
+        "structures_touched_mean": 11.7,
+        "rounds_mean": 5.0
+      }
+    },
+    "comparisons": {
+      "residue_std_minus_structure": {
+        "seed0": {
+          "mean_difference": -0.0448,
+          "bootstrap95": [
+            -0.0641,
+            -0.023
+          ],
+          "n_boot": 2000
+        },
+        "seed1": {
+          "mean_difference": -0.018,
+          "bootstrap95": [
+            -0.0258,
+            -0.0093
+          ],
+          "n_boot": 2000
+        },
+        "common_residues_seed0": {
+          "mean_difference": 0.0052,
+          "bootstrap95": [
+            0.0014,
+            0.0092
+          ],
+          "n_boot": 2000
+        },
+        "orders_residue_better_seed0": 19
+      },
+      "residue_random_minus_structure": {
+        "seed0": {
+          "mean_difference": -0.0039,
+          "bootstrap95": [
+            -0.0124,
+            0.0051
+          ],
+          "n_boot": 2000
+        },
+        "seed1": {
+          "mean_difference": 0.0043,
+          "bootstrap95": [
+            -0.0044,
+            0.0159
+          ],
+          "n_boot": 2000
+        },
+        "common_residues_seed0": {
+          "mean_difference": -0.0034,
+          "bootstrap95": [
+            -0.0074,
+            0.0007
+          ],
+          "n_boot": 2000
+        },
+        "orders_residue_better_seed0": 11
+      },
+      "residue_oracle_minus_structure": {
+        "seed0": {
+          "mean_difference": -0.0799,
+          "bootstrap95": [
+            -0.1026,
+            -0.0488
+          ],
+          "n_boot": 2000
+        },
+        "seed1": {
+          "mean_difference": -0.0321,
+          "bootstrap95": [
+            -0.0458,
+            -0.0168
+          ],
+          "n_boot": 2000
+        },
+        "common_residues_seed0": {
+          "mean_difference": 0.0003,
+          "bootstrap95": [
+            -0.0029,
+            0.0039
+          ],
+          "n_boot": 2000
+        },
+        "orders_residue_better_seed0": 20
+      },
+      "residue_std_minus_residue_random": {
+        "seed0": {
+          "mean_difference": -0.0409,
+          "bootstrap95": [
+            -0.0642,
+            -0.0181
+          ],
+          "n_boot": 2000
+        }
+      },
+      "label_mean_baseline_residue_std_minus_structure": {
+        "seed0": {
+          "mean_difference": -0.045,
+          "bootstrap95": [
+            -0.0639,
+            -0.0236
+          ],
+          "n_boot": 2000
+        }
+      }
+    },
+    "residue_std_md_frequency_by_residue": [
+      0.585,
+      0.585,
+      0.585,
+      0.585,
+      0.585,
+      0.585,
+      0.585,
+      0.585,
+      0.985,
+      0.985,
+      0.985,
+      0.985,
+      0.985,
+      0.985,
+      0.985,
+      0.985,
+      0.07,
+      0.07,
+      0.07,
+      0.07,
+      0.07,
+      0.07,
+      0.07,
+      0.07,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.215,
+      0.215,
+      0.215,
+      0.215,
+      0.215,
+      0.215,
+      0.215,
+      0.215,
+      0.535,
+      0.535,
+      0.535,
+      0.535,
+      0.535,
+      0.535,
+      0.535,
+      0.535,
+      0.41,
+      0.41,
+      0.41,
+      0.41,
+      0.41,
+      0.41,
+      0.41,
+      0.41
+    ],
+    "mean_md_rmsf_by_residue": [
+      0.9,
+      0.557,
+      0.326,
+      0.35,
+      0.361,
+      0.405,
+      0.444,
+      0.541,
+      0.813,
+      1.097,
+      1.372,
+      0.855,
+      0.563,
+      0.732,
+      0.606,
+      0.531,
+      0.46,
+      0.527,
+      0.585,
+      0.572,
+      0.758,
+      0.595,
+      0.553,
+      0.62,
+      0.535,
+      0.408,
+      0.449,
+      0.529,
+      0.438,
+      0.356,
+      0.43,
+      0.533,
+      0.518,
+      0.499,
+      0.596,
+      0.678,
+      0.686,
+      0.732,
+      0.619,
+      0.766,
+      0.651,
+      0.549,
+      0.445,
+      0.427,
+      0.422,
+      0.537,
+      0.642,
+      0.773,
+      0.625,
+      0.482,
+      0.382,
+      0.346,
+      0.372,
+      0.405,
+      0.484,
+      0.761
+    ],
+    "spearman_md_frequency_vs_mean_rmsf": 0.199,
+    "decision": {
+      "rule": "per-residue beats per-structure only if the 95% interval of (residue_std - structure) pooled RMSE vs seed-0 MD lies entirely below 0",
+      "per_residue_beats_per_structure": true,
+      "default_allocation": "structure"
+    }
+  },
+  "sensitivity": [
+    {
+      "budget_structures_equivalent": 6,
+      "region_size": 1,
+      "structure_rmse_seed0": 0.1455,
+      "residue_std_rmse_seed0": 0.0831,
+      "difference": {
+        "mean_difference": -0.0625,
+        "bootstrap95": [
+          -0.0801,
+          -0.04
+        ],
+        "n_boot": 2000
+      },
+      "difference_common_residues": {
+        "mean_difference": 0.0073,
+        "bootstrap95": [
+          0.0047,
+          0.0103
+        ],
+        "n_boot": 2000
+      }
+    },
+    {
+      "budget_structures_equivalent": 6,
+      "region_size": 4,
+      "structure_rmse_seed0": 0.1455,
+      "residue_std_rmse_seed0": 0.094,
+      "difference": {
+        "mean_difference": -0.0515,
+        "bootstrap95": [
+          -0.0703,
+          -0.029
+        ],
+        "n_boot": 2000
+      },
+      "difference_common_residues": {
+        "mean_difference": 0.0063,
+        "bootstrap95": [
+          0.0026,
+          0.0105
+        ],
+        "n_boot": 2000
+      }
+    },
+    {
+      "budget_structures_equivalent": 6,
+      "region_size": 14,
+      "structure_rmse_seed0": 0.1455,
+      "residue_std_rmse_seed0": 0.0887,
+      "difference": {
+        "mean_difference": -0.0568,
+        "bootstrap95": [
+          -0.0774,
+          -0.0342
+        ],
+        "n_boot": 2000
+      },
+      "difference_common_residues": {
+        "mean_difference": 0.0057,
+        "bootstrap95": [
+          0.0035,
+          0.0084
+        ],
+        "n_boot": 2000
+      }
+    },
+    {
+      "budget_structures_equivalent": 4,
+      "region_size": 8,
+      "structure_rmse_seed0": 0.147,
+      "residue_std_rmse_seed0": 0.1137,
+      "difference": {
+        "mean_difference": -0.0333,
+        "bootstrap95": [
+          -0.0505,
+          -0.0141
+        ],
+        "n_boot": 2000
+      },
+      "difference_common_residues": {
+        "mean_difference": 0.0018,
+        "bootstrap95": [
+          -0.0026,
+          0.0069
+        ],
+        "n_boot": 2000
+      }
+    },
+    {
+      "budget_structures_equivalent": 8,
+      "region_size": 8,
+      "structure_rmse_seed0": 0.1348,
+      "residue_std_rmse_seed0": 0.0928,
+      "difference": {
+        "mean_difference": -0.0419,
+        "bootstrap95": [
+          -0.0577,
+          -0.0213
+        ],
+        "n_boot": 2000
+      },
+      "difference_common_residues": {
+        "mean_difference": 0.0088,
+        "bootstrap95": [
+          0.0047,
+          0.0134
+        ],
+        "n_boot": 2000
+      }
+    }
+  ],
+  "analysis_seconds": 886.5
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "fabricabio.calibrated_thresholds/1",
+  "accept": {
+    "value": 0.2,
+    "calibrated": false,
+    "source": "placeholder: calibration found no per-structure score level whose nodes all stayed within tolerance",
+    "evidence": {
+      "threshold": null,
+      "tolerance": 0.15451314806421937,
+      "covered": 0,
+      "n": 12,
+      "observed_error_below": null,
+      "rule": "largest score s with every node scored <= s having error <= 0.154513"
+    }
+  },
+  "refine": {
+    "value": 0.6,
+    "calibrated": false,
+    "source": "placeholder (uncalibrated default of ThresholdPolicy)",
+    "evidence": {}
+  },
+  "structure_unreliable": {
+    "value": 0.5,
+    "calibrated": false,
+    "source": "placeholder (uncalibrated default of ThresholdPolicy)",
+    "evidence": {}
+  },
+  "residue_std_angstrom": {
+    "value": 0.19600871535415068,
+    "calibrated": true,
+    "source": "suggest_std_threshold (validation/m2_calibration.json)",
+    "evidence": {
+      "threshold": 0.19600871535415068,
+      "tolerance": 0.15451314806421937,
+      "covered": 672,
+      "n": 672,
+      "observed_error_below": 0.13414695467693852,
+      "rule": "largest std t with RMSE(|error| for std <= t) <= 0.154513, at least 10 points"
+    }
+  },
+  "provenance": {
+    "source": "validation/m2_calibration.json",
+    "tolerance_angstrom": 0.15451314806421937,
+    "tolerance_source": "per-residue RMS RMSF difference between replica seeds 0 and 1 (MD's own run-to-run noise)",
+    "note": "refine and the structure flag have no calibration yet and keep their placeholders"
+  }
+}

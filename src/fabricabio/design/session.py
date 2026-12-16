@@ -489,6 +489,23 @@ class DesignSession:
             not isinstance(budget, int) or isinstance(budget, bool) or budget < 0
         ):
             raise DesignError("max_md_calls must be a whole number >= 0, or empty for no limit")
+        allocation = options.get("allocation", "structure")
+        if allocation not in ("structure", "residue"):
+            raise DesignError("allocation must be 'structure' or 'residue'")
+        size = options.get("region_size", 8)
+        if not isinstance(size, int) or isinstance(size, bool) or size < 1:
+            raise DesignError("region_size must be a whole number of at least 1")
+        residues = options.get("max_md_residues")
+        if residues is not None and (
+            not isinstance(residues, int) or isinstance(residues, bool) or residues < 0
+        ):
+            raise DesignError("max_md_residues must be a whole number >= 0, or empty")
+        thr = options.get("residue_threshold")
+        if thr is not None and (isinstance(thr, bool) or not isinstance(thr, (int, float))
+                                or thr < 0):
+            raise DesignError("residue_threshold must be a number >= 0 (angstroms), or empty")
+        if allocation == "structure" and (residues is not None or thr is not None):
+            raise DesignError("max_md_residues and residue_threshold need allocation 'residue'")
         return self._adaptive_groups()
 
     def run_adaptive(
@@ -503,6 +520,10 @@ class DesignSession:
         surrogate_factory: Any = None,
         on_retrain: Any = None,
         ml_potential: Any = None,
+        allocation: str = "structure",
+        region_size: int = 8,
+        max_md_residues: int | None = None,
+        residue_threshold: float | None = None,
     ) -> Any:
         """Run the design the way the fidelity controller decides, not everything at once.
 
@@ -520,19 +541,37 @@ class DesignSession:
         its mutated sites, used as the intermediate fidelity that orders the MD queue
         (see fidelity/adaptive.py). If the backend is unavailable the run goes on
         without it and the report says why.
+
+        policy: None = fidelity.default_policy(): calibrated thresholds from
+        validation/calibrated_thresholds.json (or FABRICABIO_THRESHOLDS) where the
+        calibration produced them, the placeholders otherwise.
+
+        allocation: "structure" (default) spends MD on whole structures; "residue"
+        spends it on residue regions of region_size residues, budget max_md_residues
+        residues (fidelity/peresidue.py). With the only region executor that exists
+        (masked full MD) the residue mode saves no compute; see validation/m2_peresidue.md
+        for whether it places MD better.
         """
         from ..features.gnm import gnm_feature
         from ..features.ml_potential import ml_potential_feature
         from ..features.sequence import parse_mutation
         from ..fidelity import Candidate
         from ..fidelity import run_adaptive as run_adaptive_engine
+        from ..fidelity.thresholds import default_policy
 
         options = {"seed_count": seed_count, "max_md_calls": max_md_calls,
-                   "md_per_round": md_per_round, "max_rounds": max_rounds}
+                   "md_per_round": md_per_round, "max_rounds": max_rounds,
+                   "allocation": allocation, "region_size": region_size,
+                   "max_md_residues": max_md_residues, "residue_threshold": residue_threshold}
         with self._lock:
             if self.run.running:
                 raise DesignError("a run is already in progress")
             groups = self._adaptive_prepare(options)
+            if policy is None:
+                try:
+                    policy = default_policy()
+                except (OSError, ValueError) as error:
+                    raise DesignError(f"cannot load calibrated thresholds: {error}") from None
             nodes = dict(self.nodes)
             self.run = RunState(running=True, started=time.time(), mode="adaptive",
                                 targets=[f"{g}/md" for g in groups])
@@ -592,7 +631,10 @@ class DesignSession:
                 seed_count=seed_count, max_md_calls=max_md_calls, md_per_round=md_per_round,
                 max_rounds=max_rounds, surrogate_factory=surrogate_factory,
                 on_retrain=on_retrain, on_event=run.log.append,
-                should_cancel=self._cancel.is_set,
+                should_cancel=self._cancel.is_set, **(
+                    {"allocation": "residue", "region_size": region_size,
+                     "max_md_residues": max_md_residues, "residue_threshold": residue_threshold}
+                    if allocation == "residue" else {}),
             )
             run.cancelled = report.cancelled
             if stability:
