@@ -502,6 +502,7 @@ class DesignSession:
         stability: bool = True,
         surrogate_factory: Any = None,
         on_retrain: Any = None,
+        ml_potential: Any = None,
     ) -> Any:
         """Run the design the way the fidelity controller decides, not everything at once.
 
@@ -513,8 +514,16 @@ class DesignSession:
         unreliable. stability=True then computes the ddG of every variant that has MD
         for both itself and the wild type. Returns the AdaptiveReport (counts only);
         it is also kept in self.adaptive_report and self.run.adaptive.
+
+        ml_potential: an optional MLPotentialBackend (e.g. backends.mlpotential_mace.
+        MACEBackend()). Each structure then also gets an ML-potential node focused on
+        its mutated sites, used as the intermediate fidelity that orders the MD queue
+        (see fidelity/adaptive.py). If the backend is unavailable the run goes on
+        without it and the report says why.
         """
         from ..features.gnm import gnm_feature
+        from ..features.ml_potential import ml_potential_feature
+        from ..features.sequence import parse_mutation
         from ..fidelity import Candidate
         from ..fidelity import run_adaptive as run_adaptive_engine
 
@@ -564,9 +573,18 @@ class DesignSession:
 
         report = None
         try:
+            sites = {v.name: [parse_mutation(m)[1] for m in v.mutations]
+                     for v in self.doc.variants}
+
+            def ml_node(g: str) -> Any:
+                if ml_potential is None:
+                    return None
+                return ml_potential_feature(f"{g}/ml", nodes[f"{g}/structure"].feature,
+                                            ml_potential, focus_residues=sites.get(g, []))
+
             candidates = [
                 Candidate(g, gnm_feature(f"{g}/gnm", nodes[f"{g}/structure"].feature),
-                          nodes[f"{g}/md"].feature)
+                          nodes[f"{g}/md"].feature, ml_node(g))
                 for g in groups
             ]
             report = run_adaptive_engine(

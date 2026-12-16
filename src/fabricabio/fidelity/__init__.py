@@ -15,6 +15,10 @@ calibration: do reported uncertainties match observed errors? Coverage, z-scores
     reliability bins and data-driven thresholds from (predicted, std, observed);
     validation/m2_calibration.py applies it to the surrogate on real GB1 MD.
 
+The optional intermediate fidelity (an ML potential, MACE-OFF by default) lives in
+features/ml_potential.py and backends/mlpotential_mace.py; run_adaptive uses it, when
+a Candidate carries an ml node, to order the MD queue among equally uncertain candidates.
+
 The surrogate the policy can choose lives in features/surrogate.py (a
 gradient-boosted ensemble on cheap GNM features predicting MD RMSF, node kind
 "surrogate") next to the older two-fidelity GP (features/multifidelity.py).

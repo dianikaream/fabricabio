@@ -16,3 +16,5 @@ dependencies:
   - ruff
   - pre-commit
   - pip
+  # Optional ML-potential tier (MACE-OFF), CPU build of torch:
+  # pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install mace-torch

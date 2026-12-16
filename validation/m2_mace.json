@@ -1,0 +1,515 @@
+{
+ "schema": "fabricabio.m2_mace/1",
+ "environment": {
+  "packages": {
+   "mace-torch": "0.3.17",
+   "torch": "2.15.0+cpu",
+   "e3nn": "0.4.4",
+   "ase": "3.30.0",
+   "openmm": "8.6.1",
+   "pdbfixer": "1.12.0"
+  },
+  "torch_threads": 8,
+  "cpu_count": 8,
+  "machine": "x86_64",
+  "python": "3.11.18"
+ },
+ "model": {
+  "name": "MACE-OFF23 (small for the node; medium timed only)",
+  "source": "https://github.com/ACEsuit/mace-off (mace_off23/)",
+  "license": "Academic Software License (non-commercial)",
+  "citation": "Kovacs et al., arXiv:2312.15211",
+  "config": {
+   "model": "MACE-OFF23_small",
+   "model_sha256": "165cce4cfec5a34b9c64d4ebf95de15d71106bb584b7291c8470f0749977c46f",
+   "dtype": "float64",
+   "prepare": "pdbfixer-missing-atoms+H-pH7",
+   "environment": "vacuum",
+   "relax_steps": 60,
+   "relax_fmax_ev_a": 0.1
+  }
+ },
+ "timing_wild_type_full_protein": {
+  "small": {
+   "model_sha256": "165cce4cfec5a34b9c64d4ebf95de15d71106bb584b7291c8470f0749977c46f",
+   "load_s": 2.76,
+   "single_point_s": [
+    1.33,
+    1.31,
+    1.07
+   ],
+   "single_point_median_s": 1.31,
+   "energy_ev": -595361.985,
+   "n_atoms": 855
+  },
+  "medium": {
+   "model_sha256": "4842c52ad210d6e1f84d6cf1ffa70fae25a7e0d755ed55cf223f43913f587db7",
+   "load_s": 0.09,
+   "single_point_s": [
+    4.95,
+    4.9,
+    4.96
+   ],
+   "single_point_median_s": 4.95,
+   "energy_ev": -595360.426,
+   "n_atoms": 855
+  }
+ },
+ "structures": {
+  "WT": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.396,
+    "single_point_s": 1.062,
+    "relax_s": 64.613
+   },
+   "n_atoms": 855,
+   "energy_ev": -595529.173,
+   "interaction_energy_ev": -3902.371,
+   "relaxation_energy_ev": 167.185,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.367,
+   "force_max_input_ev_a": 10.217,
+   "force_rms_after_relax_ev_a": 0.081,
+   "focus_residues": [],
+   "focus_region_size": 56,
+   "focus_relax_energy_ev": 167.185,
+   "focus_force_rms_input_ev_a": 3.376,
+   "site_relax_energy_ev": null
+  },
+  "T2A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.048,
+    "single_point_s": 1.065,
+    "relax_s": 65.662
+   },
+   "n_atoms": 851,
+   "energy_ev": -592410.416,
+   "interaction_energy_ev": -3885.259,
+   "relaxation_energy_ev": 160.666,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.38,
+   "force_max_input_ev_a": 9.071,
+   "force_rms_after_relax_ev_a": 0.098,
+   "focus_residues": [
+    2
+   ],
+   "focus_region_size": 8,
+   "focus_relax_energy_ev": 23.232,
+   "focus_force_rms_input_ev_a": 3.283,
+   "site_relax_energy_ev": 0.847
+  },
+  "L5A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.046,
+    "single_point_s": 1.058,
+    "relax_s": 64.997
+   },
+   "n_atoms": 846,
+   "energy_ev": -592316.838,
+   "interaction_energy_ev": -3863.17,
+   "relaxation_energy_ev": 175.11,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.406,
+   "force_max_input_ev_a": 9.764,
+   "force_rms_after_relax_ev_a": 0.089,
+   "focus_residues": [
+    5
+   ],
+   "focus_region_size": 15,
+   "focus_relax_energy_ev": 44.485,
+   "focus_force_rms_input_ev_a": 3.355,
+   "site_relax_energy_ev": 1.198
+  },
+  "K10A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.046,
+    "single_point_s": 1.231,
+    "relax_s": 67.265
+   },
+   "n_atoms": 843,
+   "energy_ev": -590794.475,
+   "interaction_energy_ev": -3854.326,
+   "relaxation_energy_ev": 162.856,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.33,
+   "force_max_input_ev_a": 9.039,
+   "force_rms_after_relax_ev_a": 0.084,
+   "focus_residues": [
+    10
+   ],
+   "focus_region_size": 7,
+   "focus_relax_energy_ev": 21.793,
+   "focus_force_rms_input_ev_a": 3.289,
+   "site_relax_energy_ev": 0.898
+  },
+  "T16A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.049,
+    "single_point_s": 1.07,
+    "relax_s": 65.168
+   },
+   "n_atoms": 851,
+   "energy_ev": -592411.008,
+   "interaction_energy_ev": -3885.852,
+   "relaxation_energy_ev": 161.294,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.343,
+   "force_max_input_ev_a": 8.579,
+   "force_rms_after_relax_ev_a": 0.082,
+   "focus_residues": [
+    16
+   ],
+   "focus_region_size": 11,
+   "focus_relax_energy_ev": 31.114,
+   "focus_force_rms_input_ev_a": 3.249,
+   "site_relax_energy_ev": 1.15
+  },
+  "D22A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.047,
+    "single_point_s": 1.063,
+    "relax_s": 65.697
+   },
+   "n_atoms": 853,
+   "energy_ev": -590411.582,
+   "interaction_energy_ev": -3889.643,
+   "relaxation_energy_ev": 170.228,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.374,
+   "force_max_input_ev_a": 9.556,
+   "force_rms_after_relax_ev_a": 0.08,
+   "focus_residues": [
+    22
+   ],
+   "focus_region_size": 9,
+   "focus_relax_energy_ev": 20.72,
+   "focus_force_rms_input_ev_a": 3.183,
+   "site_relax_energy_ev": 0.951
+  },
+  "T25A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.046,
+    "single_point_s": 1.039,
+    "relax_s": 69.137
+   },
+   "n_atoms": 851,
+   "energy_ev": -592410.554,
+   "interaction_energy_ev": -3885.397,
+   "relaxation_energy_ev": 166.254,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.367,
+   "force_max_input_ev_a": 9.448,
+   "force_rms_after_relax_ev_a": 0.086,
+   "focus_residues": [
+    25
+   ],
+   "focus_region_size": 10,
+   "focus_relax_energy_ev": 22.461,
+   "focus_force_rms_input_ev_a": 3.109,
+   "site_relax_energy_ev": 1.417
+  },
+  "F30A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.047,
+    "single_point_s": 1.789,
+    "relax_s": 79.341
+   },
+   "n_atoms": 845,
+   "energy_ev": -589237.538,
+   "interaction_energy_ev": -3848.428,
+   "relaxation_energy_ev": 164.825,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.349,
+   "force_max_input_ev_a": 8.937,
+   "force_rms_after_relax_ev_a": 0.084,
+   "focus_residues": [
+    30
+   ],
+   "focus_region_size": 13,
+   "focus_relax_energy_ev": 38.911,
+   "focus_force_rms_input_ev_a": 3.247,
+   "site_relax_energy_ev": 0.908
+  },
+  "Y33A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.055,
+    "single_point_s": 1.229,
+    "relax_s": 72.561
+   },
+   "n_atoms": 844,
+   "energy_ev": -587188.695,
+   "interaction_energy_ev": -3843.518,
+   "relaxation_energy_ev": 158.207,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.359,
+   "force_max_input_ev_a": 8.659,
+   "force_rms_after_relax_ev_a": 0.087,
+   "focus_residues": [
+    33
+   ],
+   "focus_region_size": 10,
+   "focus_relax_energy_ev": 27.149,
+   "focus_force_rms_input_ev_a": 3.443,
+   "site_relax_energy_ev": 1.661
+  },
+  "G38A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.316,
+    "single_point_s": 1.178,
+    "relax_s": 66.215
+   },
+   "n_atoms": 858,
+   "energy_ev": -596600.135,
+   "interaction_energy_ev": -3915.623,
+   "relaxation_energy_ev": 158.221,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.328,
+   "force_max_input_ev_a": 8.941,
+   "force_rms_after_relax_ev_a": 0.079,
+   "focus_residues": [
+    38
+   ],
+   "focus_region_size": 7,
+   "focus_relax_energy_ev": 16.489,
+   "focus_force_rms_input_ev_a": 3.408,
+   "site_relax_energy_ev": 1.361
+  },
+  "D46A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.05,
+    "single_point_s": 1.175,
+    "relax_s": 67.886
+   },
+   "n_atoms": 853,
+   "energy_ev": -590410.491,
+   "interaction_energy_ev": -3888.553,
+   "relaxation_energy_ev": 165.959,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.38,
+   "force_max_input_ev_a": 9.501,
+   "force_rms_after_relax_ev_a": 0.075,
+   "focus_residues": [
+    46
+   ],
+   "focus_region_size": 10,
+   "focus_relax_energy_ev": 27.081,
+   "focus_force_rms_input_ev_a": 3.426,
+   "site_relax_energy_ev": 1.172
+  },
+  "V54A": {
+   "cached": true,
+   "wall_s": 0.0,
+   "timings_s": {
+    "prepare_s": 0.047,
+    "single_point_s": 1.001,
+    "relax_s": 64.831
+   },
+   "n_atoms": 849,
+   "energy_ev": -593388.015,
+   "interaction_energy_ev": -3876.636,
+   "relaxation_energy_ev": 162.711,
+   "relax_steps": 60,
+   "relax_hit_step_limit": true,
+   "force_rms_input_ev_a": 3.338,
+   "force_max_input_ev_a": 8.695,
+   "force_rms_after_relax_ev_a": 0.087,
+   "focus_residues": [
+    54
+   ],
+   "focus_region_size": 15,
+   "focus_relax_energy_ev": 39.723,
+   "focus_force_rms_input_ev_a": 3.361,
+   "site_relax_energy_ev": 1.124
+  }
+ },
+ "force_agreement_amber14_vacuum": {
+  "input_geometry": {
+   "pearson_all_atoms": 0.947,
+   "pearson_heavy_atoms": 0.925,
+   "rms_force_mace_kj_mol_nm": 3248.6,
+   "rms_force_amber_kj_mol_nm": 4612.2
+  },
+  "mace_relaxed_geometry": {
+   "pearson_all_atoms": 0.072,
+   "pearson_heavy_atoms": 0.116,
+   "rms_force_mace_kj_mol_nm": 79.2,
+   "rms_force_amber_kj_mol_nm": 1320.7
+  }
+ },
+ "ranking_mutants": {
+  "n": 11,
+  "vs_surrogate_loso_rmse": {
+   "focus_relax_energy_ev": {
+    "rho": -0.536,
+    "p": 0.089,
+    "n": 11,
+    "rho_check": -0.536
+   },
+   "focus_force_rms_input_ev_a": {
+    "rho": -0.491,
+    "p": 0.125,
+    "n": 11,
+    "rho_check": -0.491
+   },
+   "site_relax_energy_ev": {
+    "rho": 0.018,
+    "p": 0.958,
+    "n": 11,
+    "rho_check": 0.018
+   }
+  },
+  "vs_experimental_ddg": {
+   "focus_relax_energy_ev": {
+    "rho": 0.636,
+    "p": 0.035,
+    "n": 11,
+    "rho_check": 0.636
+   },
+   "focus_force_rms_input_ev_a": {
+    "rho": 0.327,
+    "p": 0.326,
+    "n": 11,
+    "rho_check": 0.327
+   },
+   "site_relax_energy_ev": {
+    "rho": -0.109,
+    "p": 0.75,
+    "n": 11,
+    "rho_check": -0.109
+   }
+  },
+  "reference_rosetta_vs_experimental_ddg": {
+   "rho": 0.591,
+   "p": 0.056,
+   "n": 11,
+   "rho_check": 0.591
+  },
+  "confound_region_size": {
+   "score_vs_region_size": {
+    "rho": 0.926,
+    "p": 0.0,
+    "n": 11,
+    "rho_check": 0.926
+   },
+   "region_size_vs_experimental_ddg": {
+    "rho": 0.59,
+    "p": 0.056,
+    "n": 11,
+    "rho_check": 0.59
+   },
+   "region_size_vs_surrogate_loso_rmse": {
+    "rho": -0.378,
+    "p": 0.252,
+    "n": 11,
+    "rho_check": -0.378
+   },
+   "per_residue_relax_vs_experimental_ddg": {
+    "rho": 0.309,
+    "p": 0.355,
+    "n": 11,
+    "rho_check": 0.309
+   },
+   "per_residue_relax_vs_surrogate_loso_rmse": {
+    "rho": -0.564,
+    "p": 0.071,
+    "n": 11,
+    "rho_check": -0.564
+   }
+  },
+  "note": "n = 11, exploratory; nothing was tuned on these numbers"
+ },
+ "adaptive_replay": {
+  "without_ml": {
+   "summary": "12 candidates: 6 MD run, 0 MD reused, 0 on surrogate, 6 deferred, 0 flagged, 0 failed; 6 MD runs avoided; 5 round(s), 4 retrain(s)",
+   "md_order": [
+    "WT",
+    "T2A",
+    "L5A",
+    "K10A",
+    "T16A",
+    "D22A"
+   ],
+   "outcomes": {
+    "WT": "md_computed",
+    "T2A": "md_computed",
+    "L5A": "md_computed",
+    "K10A": "md_computed",
+    "T16A": "md_computed",
+    "D22A": "md_computed",
+    "T25A": "deferred",
+    "F30A": "deferred",
+    "Y33A": "deferred",
+    "G38A": "deferred",
+    "D46A": "deferred",
+    "V54A": "deferred"
+   },
+   "ml_evaluations": 0,
+   "ml_unavailable": null,
+   "mean_loso_rmse_md_mutants": 0.1261,
+   "mean_loso_rmse_deferred_mutants": 0.1165
+  },
+  "with_ml": {
+   "summary": "12 candidates: 6 MD run, 0 MD reused, 0 on surrogate, 6 deferred, 0 flagged, 0 failed; 6 MD runs avoided; 5 round(s), 4 retrain(s)",
+   "md_order": [
+    "WT",
+    "T2A",
+    "L5A",
+    "V54A",
+    "F30A",
+    "T16A"
+   ],
+   "outcomes": {
+    "WT": "md_computed",
+    "T2A": "md_computed",
+    "L5A": "md_computed",
+    "K10A": "deferred",
+    "T16A": "md_computed",
+    "D22A": "deferred",
+    "T25A": "deferred",
+    "F30A": "md_computed",
+    "Y33A": "deferred",
+    "G38A": "deferred",
+    "D46A": "deferred",
+    "V54A": "md_computed"
+   },
+   "ml_evaluations": 10,
+   "ml_unavailable": null,
+   "mean_loso_rmse_md_mutants": 0.0992,
+   "mean_loso_rmse_deferred_mutants": 0.1389
+  }
+ },
+ "analysis_seconds_perf_counter": 90.1
+}

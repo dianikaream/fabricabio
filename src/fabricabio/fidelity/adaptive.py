@@ -19,6 +19,17 @@ candidate structures (a wild type and its variants, say):
                          still without MD is scored again
     stop                 when nobody needs MD, or the budget / round limit is reached
 
+Optional intermediate fidelity (ML potential): a Candidate may carry an ml node
+(features/ml_potential.py, e.g. MACE-OFF). When candidates have one, every candidate
+the policy sends to RUN_MD is first scored by it (seconds, once per candidate) and the
+escalation queue is ordered by the policy score first and the ML focus_score (strain
+or force around the mutated sites) second, so candidates the surrogate cannot tell
+apart (identical scores) are no longer run in list order. The ML tier never replaces
+MD and never changes a policy decision. If the ML backend is unavailable (MACE not
+installed), the tier is switched off for the run with the reason in the report, and
+the run behaves exactly as without it. The ordering is a heuristic: nothing shows yet
+that ML strain predicts which candidate the surrogate gets wrong.
+
 Candidates the policy accepts keep their surrogate prediction (USE_SURROGATE / KEEP),
 candidates it flags are recorded as unreliable, and candidates that wanted MD but
 could not get it (budget, round limit, cancel, no training data) are recorded as
@@ -70,6 +81,7 @@ class Candidate:
     name: str
     gnm: Feature
     md: Feature
+    ml: Feature | None = None  # optional ML-potential node of the same structure
 
 
 @dataclass
@@ -86,6 +98,10 @@ class CandidateReport:
     surrogate_mean_std: float | None = None
     residues_flagged: int | None = None  # surrogate's per-residue flags (information only)
     residues_out_of_domain: int | None = None
+    ml_score: float | None = None  # ML-potential focus_score (only for RUN_MD candidates)
+    ml_score_kind: str | None = None
+    ml_fidelity: str | None = None
+    ml_error: str | None = None
     error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -107,6 +123,8 @@ class AdaptiveReport:
     retrains: int = 0  # times the training set grew and the surrogate was rebuilt
     budget_exhausted: bool = False
     cancelled: bool = False
+    ml_evaluations: int = 0  # ML-potential nodes evaluated (intermediate fidelity)
+    ml_unavailable: str | None = None  # why the ML tier was switched off, if it was
     # Policy decisions on the MD results of this run that this run did NOT act on
     # (e.g. "MD not converged"): longer MD runs are not part of the adaptive run yet.
     md_followup: list[dict[str, Any]] = field(default_factory=list)
@@ -143,6 +161,7 @@ class AdaptiveReport:
             "rounds": self.rounds,
             "surrogate_fits": self.surrogate_fits,
             "retrains": self.retrains,
+            "ml_evaluations": self.ml_evaluations,
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -152,6 +171,7 @@ class AdaptiveReport:
             "counts": self.counts(),
             "budget_exhausted": self.budget_exhausted,
             "cancelled": self.cancelled,
+            "ml_unavailable": self.ml_unavailable,
             "candidates": [c.to_dict() for c in self.candidates],
             "events": self.events,
             "md_followup": self.md_followup,
@@ -243,6 +263,7 @@ def run_adaptive(
         settings={
             "seed_count": seed_count, "max_md_calls": max_md_calls,
             "md_per_round": md_per_round, "max_rounds": max_rounds,
+            "ml_tier": any(c.ml is not None for c in candidates),
         },
     )
     rep = {c.name: CandidateReport(c.name) for c in candidates}
@@ -290,6 +311,34 @@ def run_adaptive(
         md_result[c.name] = result
         settle(c, Outcome.MD_COMPUTED, round_, why)
         return True
+
+    ml_state = {"on": any(c.ml is not None for c in candidates)}
+
+    def ml_score(c: Candidate, round_: int) -> float | None:
+        """The candidate's ML focus_score, evaluated once (None if no ML node / failed)."""
+        r = rep[c.name]
+        if r.ml_score is not None or c.ml is None or not ml_state["on"] or r.ml_error:
+            return r.ml_score
+        from ..backends.mlpotential_base import MLPotentialUnavailable  # lazy
+
+        try:
+            result = evaluate(c.ml)
+        except MLPotentialUnavailable as error:
+            ml_state["on"] = False
+            report.ml_unavailable = str(error)
+            log(round_, None, "ML tier unavailable, continuing without it", str(error))
+            return None
+        except Exception as error:
+            r.ml_error = f"{type(error).__name__}: {error}"
+            log(round_, c.name, "ML potential FAILED", r.ml_error)
+            return None
+        report.ml_evaluations += 1
+        r.ml_score = getattr(result.value, "focus_score", None)
+        r.ml_score_kind = getattr(result.value, "focus_score_kind", None)
+        r.ml_fidelity = result.fidelity
+        log(round_, c.name, "ML potential scored",
+            f"{r.ml_score_kind}={r.ml_score:.4g}" if r.ml_score is not None else "")
+        return r.ml_score
 
     def can_run_md() -> bool:
         return budget["left"] is None or budget["left"] > 0
@@ -394,7 +443,11 @@ def run_adaptive(
                 log(round_, c.name, "keep surrogate, MD skipped", d.reason)
         if not escalate:
             break
-        escalate.sort(key=lambda cd: -(cd[1].score if cd[1].score is not None else 0.0))
+        ml = {c.name: ml_score(c, round_) for c, _ in escalate} if ml_state["on"] else {}
+        escalate.sort(key=lambda cd: (
+            -round(cd[1].score if cd[1].score is not None else 0.0, 9),
+            -(ml.get(cd[0].name) if ml.get(cd[0].name) is not None else float("-inf")),
+        ))
         quota = md_per_round if budget["left"] is None else min(md_per_round, budget["left"])
         if quota <= 0:
             report.budget_exhausted = True

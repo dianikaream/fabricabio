@@ -446,7 +446,7 @@ def test_report_is_json_serializable_and_counts_only():
     assert counts == {
         "candidates": 4, "md_calls": 2, "md_reused": 0, "md_avoided": 2, "surrogate": 1,
         "deferred": 0, "flagged": 1, "failed": 0, "rounds": 1, "surrogate_fits": 2,
-        "retrains": 0,
+        "retrains": 0, "ml_evaluations": 0,
     }
     assert {r["name"]: r["outcome"] for r in data["candidates"]} == {
         "A": "md_computed", "BAD": "flagged", "B": "md_computed", "C": "surrogate",

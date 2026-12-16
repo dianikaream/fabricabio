@@ -86,13 +86,21 @@ def adaptive_options(body: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
     Unknown keys are rejected. accept / refine, if given, replace the placeholder
     thresholds of the default policy (both must be given together).
     """
-    allowed = {*ADAPTIVE_INT_OPTIONS, "stability", "accept", "refine"}
+    allowed = {*ADAPTIVE_INT_OPTIONS, "stability", "accept", "refine", "ml_potential"}
     unknown = set(body) - allowed
     if unknown:
         raise DesignError(f"unknown adaptive options: {', '.join(sorted(unknown))}")
     options = {k: body[k] for k in ADAPTIVE_INT_OPTIONS if body.get(k) is not None}
     if "stability" in body:
         options["stability"] = bool(body["stability"])
+    ml = body.get("ml_potential")
+    if ml:
+        sizes = {f"mace-off23-{size}": size for size in ("small", "medium", "large")}
+        if ml not in sizes:
+            raise DesignError(f"ml_potential must be one of {', '.join(sizes)} (or empty)")
+        from ..backends.mlpotential_mace import MACEBackend
+
+        options["ml_potential"] = MACEBackend(model=sizes[ml])
     policy = None
     if ("accept" in body) != ("refine" in body):
         raise DesignError("give accept and refine together")
