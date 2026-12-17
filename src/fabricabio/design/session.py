@@ -504,6 +504,11 @@ class DesignSession:
         if thr is not None and (isinstance(thr, bool) or not isinstance(thr, (int, float))
                                 or thr < 0):
             raise DesignError("residue_threshold must be a number >= 0 (angstroms), or empty")
+        executor = options.get("region_executor", "masked")
+        if executor not in ("masked", "region-only"):
+            raise DesignError("region_executor must be 'masked' or 'region-only'")
+        if allocation == "structure" and executor != "masked":
+            raise DesignError("region_executor needs allocation 'residue'")
         if allocation == "structure" and (residues is not None or thr is not None):
             raise DesignError("max_md_residues and residue_threshold need allocation 'residue'")
         return self._adaptive_groups()
@@ -524,6 +529,7 @@ class DesignSession:
         region_size: int = 8,
         max_md_residues: int | None = None,
         residue_threshold: float | None = None,
+        region_executor: str = "masked",
     ) -> Any:
         """Run the design the way the fidelity controller decides, not everything at once.
 
@@ -551,6 +557,11 @@ class DesignSession:
         residues (fidelity/peresidue.py). With the only region executor that exists
         (masked full MD) the residue mode saves no compute; see validation/m2_peresidue.md
         for whether it places MD better.
+
+        region_executor (residue mode): "masked" (default) reads a region's RMSF out of
+        the structure's full MD run; "region-only" simulates only the region plus a
+        buffer shell (registry.region_md: backends/md_region_openmm.py), which costs
+        less than a full run but is an approximation of it (validation/m2_region_md.md).
         """
         from ..features.gnm import gnm_feature
         from ..features.ml_potential import ml_potential_feature
@@ -562,7 +573,8 @@ class DesignSession:
         options = {"seed_count": seed_count, "max_md_calls": max_md_calls,
                    "md_per_round": md_per_round, "max_rounds": max_rounds,
                    "allocation": allocation, "region_size": region_size,
-                   "max_md_residues": max_md_residues, "residue_threshold": residue_threshold}
+                   "max_md_residues": max_md_residues, "residue_threshold": residue_threshold,
+                   "region_executor": region_executor}
         with self._lock:
             if self.run.running:
                 raise DesignError("a run is already in progress")
@@ -621,9 +633,24 @@ class DesignSession:
                 return ml_potential_feature(f"{g}/ml", nodes[f"{g}/structure"].feature,
                                             ml_potential, focus_residues=sites.get(g, []))
 
+            region_factory: Any = None
+            if allocation == "residue" and region_executor == "region-only":
+                from ..features.md_region import region_label, region_only_md_feature
+
+                region_backend = self.registry.region_md(self.doc.md)
+                md_settings = self.doc.md.settings()
+
+                def region_factory(g: str) -> Any:
+                    def make(residues: tuple[int, ...]) -> Feature:
+                        return region_only_md_feature(
+                            f"{g}/md[{region_label(residues)}]", nodes[f"{g}/structure"].feature,
+                            residues, region_backend, md_settings)
+                    return make
+
             candidates = [
                 Candidate(g, gnm_feature(f"{g}/gnm", nodes[f"{g}/structure"].feature),
-                          nodes[f"{g}/md"].feature, ml_node(g))
+                          nodes[f"{g}/md"].feature, ml_node(g),
+                          region_md=None if region_factory is None else region_factory(g))
                 for g in groups
             ]
             report = run_adaptive_engine(
@@ -633,7 +660,8 @@ class DesignSession:
                 on_retrain=on_retrain, on_event=run.log.append,
                 should_cancel=self._cancel.is_set, **(
                     {"allocation": "residue", "region_size": region_size,
-                     "max_md_residues": max_md_residues, "residue_threshold": residue_threshold}
+                     "max_md_residues": max_md_residues,
+                     "residue_threshold": residue_threshold}
                     if allocation == "residue" else {}),
             )
             run.cancelled = report.cancelled

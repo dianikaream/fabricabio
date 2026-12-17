@@ -81,6 +81,19 @@ class BackendRegistry:
 
         return OpenMMBackend(n_snapshots=spec.snapshots, threads=self.threads)
 
+    def region_md(self, spec: MDSpec) -> Any:
+        """Region-only MD backend for the per-residue adaptive mode (region_executor
+        "region-only"): the region plus a buffer shell, capped and restrained."""
+        if spec.backend == "fake":
+            from ..backends.md_fake import FakeRegionMDBackend
+
+            return FakeRegionMDBackend(noise=0.15)
+        if spec.backend != "openmm" or spec.solvent != "implicit":
+            raise DesignError("region-only MD needs the openmm backend with implicit solvent")
+        from ..backends.md_region_openmm import OpenMMRegionBackend
+
+        return OpenMMRegionBackend(threads=self.threads)
+
     def stability(self, spec: StabilitySpec) -> Any:
         if spec.estimator == "fake":
             from ..backends.stability_fake import FakeStabilityEstimator

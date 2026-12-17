@@ -90,7 +90,8 @@ def adaptive_options(body: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
     max_md_residues, residue_threshold in angstroms); the default is "structure".
     """
     allowed = {*ADAPTIVE_INT_OPTIONS, "stability", "accept", "refine", "ml_potential",
-               "allocation", "region_size", "max_md_residues", "residue_threshold"}
+               "allocation", "region_size", "max_md_residues", "residue_threshold",
+               "region_executor"}
     unknown = set(body) - allowed
     if unknown:
         raise DesignError(f"unknown adaptive options: {', '.join(sorted(unknown))}")
@@ -102,6 +103,11 @@ def adaptive_options(body: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
         if allocation not in ("structure", "residue"):
             raise DesignError("allocation must be 'structure' or 'residue'")
         options["allocation"] = allocation
+    executor = body.get("region_executor")
+    if executor:
+        if executor not in ("masked", "region-only"):
+            raise DesignError("region_executor must be 'masked' or 'region-only'")
+        options["region_executor"] = executor
     for key in ("region_size", "max_md_residues"):
         if body.get(key) is not None:
             options[key] = body[key]

@@ -11,9 +11,11 @@ md node, and the region node keeps the RMSF of its residues and drops the rest. 
 with this executor the compute behind a region is a full-structure MD run (cached and
 shared by every region of that structure). It is the right executor for replaying
 the per-residue loop on cached MD, which is what validation/m2_peresidue.py does, but
-it saves no compute. A real saving needs a backend that simulates only a region (for
-example restrained or fragment MD around it), which is not written; a Candidate can
-take such a backend through its region_md factory.
+it saves no compute. region_only_md_feature() is the executor that does save compute: it runs a
+region-only MD backend (backends/md_region_openmm.py: the region plus a buffer shell,
+cut boundaries capped, buffer restrained) on the structure and keeps the region's
+RMSF. validation/m2_region_md.md measures what it costs and how close it is to the
+full run.
 """
 
 from __future__ import annotations
@@ -22,10 +24,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 from ..engine import Feature, Result
-from .md import MDData
+from ..fidelity.signals import SIGNALS_META_KEY, md_convergence_signal, signals_to_meta
+from .md import MDData, _backend_identity
+from .md_analysis import analyze
+from .structure import StructureData
 
 MASKED_EXECUTOR = "masked-full-md"
+REGION_ONLY_PREFIX = "region-only:"
 
 
 @dataclass(frozen=True)
@@ -92,3 +100,63 @@ def region_md_feature(name: str, md: Feature, residues: Sequence[int]) -> Featur
         return Result(value, full.uncertainty, full.fidelity, meta)
 
     return Feature(name, "md_region", compute, params={"residues": list(region)}, inputs=[md])
+
+
+def region_only_md_feature(name: str, structure: Feature, residues: Sequence[int],
+                           backend: Any, settings: Any) -> Feature:
+    """A md_region node that simulates only the region plus a buffer (a RegionMDBackend).
+
+    The RMSF is computed like the full md node's (md_analysis.analyze: superpose the
+    C-alpha atoms of every simulated residue on their mean, per-residue spread), over
+    the fragment's C-alphas, and the region's residues are kept. The buffer residues'
+    RMSF is stored in meta (rmsf_kept) for diagnostics; it is damped by the restraints
+    and not a prediction of anything.
+    """
+    region = normalize_residues(residues)
+    settings.validate()
+
+    def compute(params: dict[str, Any], upstream: list[Result]) -> Result:
+        (parent,) = upstream
+        if not isinstance(parent.value, StructureData):
+            raise TypeError("a region-only md_region node needs a structure node as input")
+        sd: StructureData = parent.value
+        n = len(sd.plddt)
+        res = tuple(params["residues"])
+        if res[-1] >= n:
+            raise ValueError(f"region residue {res[-1]} is outside the structure ({n} residues)")
+        traj = backend.run_region(sd.pdb, res, settings)
+        kept = list(traj.selection.kept)
+        frames = np.asarray(traj.ca_angstrom, dtype=float)
+        if frames.ndim != 3 or frames.shape[1] != len(kept):
+            raise ValueError(f"backend {backend.name!r} returned frames of shape "
+                             f"{frames.shape} for {len(kept)} kept residues")
+        metrics = analyze(frames, settings.production_ps)
+        where = {r: i for i, r in enumerate(kept)}
+        rmsf = tuple(float(metrics.rmsf[where[i]]) for i in res)
+        executor = REGION_ONLY_PREFIX + backend.name
+        value = RegionMDData(
+            sequence_id=sd.sequence_id, n_residues=n, residues=res, rmsf_angstrom=rmsf,
+            production_ps=settings.production_ps, backend=backend.name, executor=executor,
+        )
+        convergence = {"split_half_rmsf_change": metrics.d_rmsf,
+                       "split_half_rmsd_change": metrics.d_rmsd,
+                       "md_uncertainty": metrics.uncertainty}
+        return Result(
+            value, max(parent.uncertainty, metrics.uncertainty), backend.name,
+            meta={
+                "executor": executor, "region": list(res),
+                "backend": _backend_identity(backend), "settings": settings.to_params(),
+                "run": dict(traj.meta),
+                "selection": {"kept": kept, "buffer": list(traj.selection.buffer),
+                              "caps": [list(c) for c in traj.selection.caps]},
+                "rmsf_kept": [float(x) for x in metrics.rmsf],
+                "convergence": convergence,
+                SIGNALS_META_KEY: signals_to_meta(
+                    [md_convergence_signal(convergence, settings.production_ps, backend.name)]),
+            },
+        )
+
+    return Feature(name, "md_region", compute,
+                   params={"residues": list(region), "settings": settings.to_params(),
+                           "backend": _backend_identity(backend)},
+                   inputs=[structure])

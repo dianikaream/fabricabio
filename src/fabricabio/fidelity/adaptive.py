@@ -151,6 +151,12 @@ class AdaptiveReport:
     md_residues_computed: int = 0  # residues that got MD in this run (seeds + regions)
     md_residues_reused: int = 0  # residues whose MD was already available
     region_md_calls: int = 0  # region MD nodes evaluated
+    # MD wall time of the MD results this run obtained by evaluation (seconds, as the
+    # backends report it): production only, and total (setup + equilibration +
+    # production) where the backend reports it, else production. Includes results
+    # served from a cache through evaluate (their recorded cost), not lookup reuse.
+    md_seconds_production: float = 0.0
+    md_seconds_total: float = 0.0
     # structures whose full MD was computed only to serve regions (masked executor):
     # the real compute behind the residue mode with that executor
     masked_full_md: list[str] = field(default_factory=list)
@@ -189,6 +195,14 @@ class AdaptiveReport:
             "ml_evaluations": self.ml_evaluations,
         }
 
+    def add_md_cost(self, result: Result) -> None:
+        run = result.meta.get("run", {}) if isinstance(result.meta, dict) else {}
+        prod = run.get("wall_seconds")
+        if isinstance(prod, (int, float)):
+            self.md_seconds_production += float(prod)
+            total = run.get("total_seconds")
+            self.md_seconds_total += float(total if isinstance(total, (int, float)) else prod)
+
     def residue_counts(self) -> dict[str, int]:
         """Per-residue mode: residue-level counts (all zero in structure mode)."""
         status = [r.get("status") for r in self.regions]
@@ -216,6 +230,8 @@ class AdaptiveReport:
             **extra,
             "policy": self.policy,
             "settings": self.settings,
+            "md_seconds_production": round(self.md_seconds_production, 3),
+            "md_seconds_total": round(self.md_seconds_total, 3),
             "counts": self.counts(),
             "budget_exhausted": self.budget_exhausted,
             "cancelled": self.cancelled,
@@ -396,6 +412,7 @@ def run_adaptive(
             log(round_, c.name, "MD FAILED", message)
             return False
         md_result[c.name] = result
+        report.add_md_cost(result)
         settle(c, Outcome.MD_COMPUTED, round_, why)
         return True
 

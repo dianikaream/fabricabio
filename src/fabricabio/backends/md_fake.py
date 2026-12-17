@@ -108,3 +108,47 @@ def _shift_pdb(pdb: str, ca_shift: np.ndarray) -> str:
             line = f"{line[:30]}{x:8.3f}{y:8.3f}{z:8.3f}{line[54:]}"
         out.append(line)
     return "\n".join(out) + "\n"
+
+
+class FakeRegionMDBackend:
+    """Stand-in region-only MD backend for tests: no physics.
+
+    Keeps the region and the residues within buffer_angstrom of it (C-alpha distances,
+    so no hydrogens or heavy-atom detail are needed), and jitters their C-alpha
+    positions like FakeMDBackend, with the buffer residues damped by the damping factor.
+    """
+
+    name = "fake-md-region"
+    version = "1"
+
+    def __init__(self, noise: float = 0.5, buffer_angstrom: float = 6.0,
+                 damping: float = 0.5, seed: int = 0) -> None:
+        self.noise, self.buffer_angstrom, self.damping, self.seed = (
+            noise, buffer_angstrom, damping, seed)
+        self.calls: list[tuple[int, ...]] = []  # regions run, so tests can count work
+
+    def config(self) -> dict[str, Any]:
+        return {"noise": self.noise, "buffer_angstrom": self.buffer_angstrom,
+                "damping": self.damping, "seed": self.seed}
+
+    def run_region(self, pdb: str, residues, settings: MDSettings):
+        import time
+
+        from .md_region_base import RegionTrajectory, select_region
+
+        settings.validate()
+        t = time.perf_counter()
+        ca = parse_ca_positions(pdb)
+        sel = select_region([c[None] for c in ca], residues, self.buffer_angstrom)
+        self.calls.append(sel.region)
+        digest = hashlib.sha256(f"{self.seed}:{settings.seed}:{sel.region}:{pdb}".encode())
+        rng = np.random.default_rng(int.from_bytes(digest.digest()[:8], "little"))
+        kept = list(sel.kept)
+        scale = np.array([1.0 if i in sel.region else self.damping for i in kept])
+        jitter = rng.normal(0.0, self.noise, size=(settings.n_frames, len(kept), 3))
+        frames = ca[kept][None] + jitter * scale[None, :, None]
+        times = settings.report_interval_ps * np.arange(1, settings.n_frames + 1)
+        wall = time.perf_counter() - t
+        return RegionTrajectory(sel, frames, times, meta={
+            "fake": True, "n_atoms": len(kept), "n_atoms_full": len(ca),
+            "wall_seconds": wall, "total_seconds": wall})

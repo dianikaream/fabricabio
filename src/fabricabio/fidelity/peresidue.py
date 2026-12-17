@@ -36,11 +36,14 @@ The report is the usual AdaptiveReport with allocation="residue", one entry per
 region in report.regions, report.labels (residues with MD per candidate) and residue
 counts. A candidate whose regions got MD only partly ends as Outcome.PARTIAL_MD.
 
-Honest limits: the only region executor is masked full-structure MD
-(features/md_region.py): asking for one region computes (or reuses) the whole
-structure's MD and keeps the region. The report counts those full runs
-(masked_full_md), so with that executor the residue mode SAVES NO COMPUTE; it decides
-where labels go, which is what validation/m2_peresidue.py measures on cached MD. The
+Region executors: by default (masked, features/md_region.region_md_feature) asking for
+a region computes (or reuses) the whole structure's MD and keeps the region; the report
+counts those full runs (masked_full_md), so that executor SAVES NO COMPUTE. A Candidate
+can carry a region_md factory instead; features/md_region.region_only_md_feature with
+backends/md_region_openmm.OpenMMRegionBackend simulates only the region plus a buffer
+shell (DesignSession: region_executor="region-only"). report.md_seconds_production /
+md_seconds_total add up the MD wall time the run obtained. Accuracy and cost of the
+region-only executor on GB1: validation/m2_region_md.md. The
 ML-potential tier orders whole-structure MD and is not used here. Whether residue
 allocation beats structure allocation is an empirical question answered (for GB1 on
 cached MD) in validation/m2_peresidue.md; the default allocation stays "structure".
@@ -297,6 +300,7 @@ def run_adaptive_residues(
             log(0, c.name, "MD FAILED", message)
             continue
         fresh = n - len(labeled[c.name])
+        report.add_md_cost(result)
         label_full(c, result, "md", 0, why)
         report.md_residues_computed += fresh
         r = rep[c.name]
@@ -416,6 +420,10 @@ def run_adaptive_residues(
                 continue
             report.region_md_calls += 1
             masked = result.meta.get("executor") == "masked-full-md"
+            if not masked:
+                report.add_md_cost(result)
+            elif c.name not in report.masked_full_md:
+                report.add_md_cost(result)  # the full run behind the first masked region
             if masked and c.name not in report.masked_full_md:
                 report.masked_full_md.append(c.name)
             pairs.append((c.gnm, node))
