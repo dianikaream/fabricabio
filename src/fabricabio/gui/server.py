@@ -232,6 +232,10 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json(preview(ws.session))
                 if url.path == "/api/scales":
                     return self._json(scale_overview(ws.session))
+                if url.path == "/api/logical/meta":
+                    from .logical_api import logical_meta
+
+                    return self._json(logical_meta(ws.session.registry.root))
                 if url.path == "/api/genome":
                     return self._json(genome_view(ws.session))
                 if url.path == "/api/genome/export":
@@ -310,6 +314,21 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json({"ok": True, "job": ws.jobs.cancel(job_id)})
                 if url.path == "/api/refine":
                     return self._json(ws.refine(body))
+                if url.path == "/api/logical/run":
+                    try:
+                        job = ws.jobs.submit("logical", None, dict(body))
+                        if body.get("wait", True):
+                            ws.jobs.wait(job.id)
+                        snap = ws.jobs.snapshot(job.id)
+                        if snap.get("status") == "failed":
+                            raise DesignError(snap.get("error") or "logical run failed")
+                        return self._json({
+                            "ok": True,
+                            "job": snap,
+                            "result": (snap.get("result_summary") or {}).get("logical"),
+                        })
+                    except ValueError as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/execute":
                     targets = body.get("targets") or None
                     adaptive = body.get("adaptive")

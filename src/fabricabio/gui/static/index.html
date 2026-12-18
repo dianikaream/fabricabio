@@ -42,6 +42,57 @@
     <div id="ruler" class="ruler"></div>
   </div>
   <div id="scaleCards" class="scale-cards"></div>
+  <div class="panel apl-panel" id="aplLogicalPanel">
+    <div class="panel-h">
+      <span>Cell-scale Logical Network: APL Retinoic Acid Resistance <span class="muted small" id="aplMetaInfo"></span></span>
+      <span class="chip modeled" id="aplBackendChip">CoLoMoTo</span>
+    </div>
+    <div class="apl-controls">
+      <label>Genetic background
+        <select id="aplBg">
+          <option value="WT">WT (no translocation)</option>
+          <option value="PML::RARA">PML::RARA (RA-sensitive)</option>
+          <option value="PLZF::RARA" selected>PLZF::RARA (RA-resistant)</option>
+        </select>
+      </label>
+      <label>RA dose
+        <select id="aplDose">
+          <option value="0">0 — No RA</option>
+          <option value="1">1 — Physiological RA</option>
+          <option value="2" selected>2 — Pharmacological RA</option>
+        </select>
+      </label>
+      <label>Perturbation
+        <select id="aplPreset">
+          <option value="none">No perturbation (baseline)</option>
+          <option value="ezh2_canonical">EZH2:PRC2%0 (canonical inhibition / GSK126)</option>
+          <option value="ezh2_ko">EZH2 KO (total degradation / MS1943)</option>
+          <option value="custom">Custom node KO / OE</option>
+        </select>
+      </label>
+      <label id="aplCustomNodeWrap" hidden>Node
+        <select id="aplCustomNode"></select>
+      </label>
+      <label id="aplCustomModeWrap" hidden>Mode
+        <select id="aplCustomMode">
+          <option value="KO">KO (loss of function)</option>
+          <option value="OE">OE (overexpression)</option>
+        </select>
+      </label>
+      <label class="apl-check" title="Propagate molecular folding ddG ± σ into a logical node">
+        <input type="checkbox" id="aplCrossScale" /> Cross-scale ddG
+      </label>
+      <label id="aplDdgWrap" hidden>Target / ddG ± σ (kcal/mol)
+        <span class="apl-ddg-row">
+          <select id="aplDdgNode"></select>
+          <input type="number" id="aplDdgVal" value="6.0" step="0.5" style="width:62px" />
+          <input type="number" id="aplDdgSig" value="1.0" step="0.2" min="0" style="width:56px" />
+        </span>
+      </label>
+      <button class="btn primary" id="aplRunBtn">Run logical model</button>
+    </div>
+    <div id="aplResults" class="apl-results muted small">Select a genetic background, RA dose, and perturbation, then click <b>Run logical model</b> to compute exact attractors, stochastic fate probabilities with rate-ensemble uncertainty, and compare against Sánchez-Villanueva et al. (2025).</div>
+  </div>
 </section>
 
 

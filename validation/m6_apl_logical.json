@@ -1,0 +1,495 @@
+{
+  "citation": "S\u00e1nchez-Villanueva JA, N'Guyen L, Poplineau M, Duprez E, Remy \u00c9, Thieffry D (2025). Predictive modelling of acute Promyelocytic leukaemia resistance to retinoic acid therapy. Briefings in Bioinformatics 26(1):bbaf002. DOI: 10.1093/bib/bbaf002",
+  "model_doi": "10.5281/ZENODO.10901795",
+  "model_url": "https://ginsim.github.io/models/2024-mammal-promyelocytic-leukaemia/",
+  "backend": "colomoto-mpbn-cmaboss",
+  "toolchain_status": {
+    "mpbn": true,
+    "clingo": true,
+    "cmaboss": true,
+    "maboss": false,
+    "biolqm": false,
+    "ginsim": false,
+    "pyboolnet": false,
+    "java": false
+  },
+  "elapsed_s": 21.06,
+  "global_attractors": {
+    "no_perturbation": {
+      "fixed_points": 21,
+      "minimal_trap_spaces": 21,
+      "cyclic": false,
+      "python_solver_fixed_points": 21,
+      "published_fixed_points": 21,
+      "published_trap_spaces": 21,
+      "exact_match": true
+    },
+    "ezh2_canonical_edgetic": {
+      "fixed_points": 21,
+      "minimal_trap_spaces": 21,
+      "cyclic": false,
+      "python_solver_fixed_points": 21,
+      "published_fixed_points": 21,
+      "published_trap_spaces": 21,
+      "exact_match": true
+    },
+    "ezh2_ko": {
+      "fixed_points": 12,
+      "minimal_trap_spaces": 12,
+      "cyclic": false,
+      "python_solver_fixed_points": 12,
+      "published_fixed_points": 12,
+      "published_trap_spaces": 12,
+      "exact_match": true
+    }
+  },
+  "ra_dose_scenarios": [
+    {
+      "background": "WT",
+      "ra_dose": 0,
+      "n_fixed_points": 2,
+      "published_fixed_points": 2,
+      "phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "published_phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.1528,
+      "differentiated_prob": 0.0,
+      "arrested_prob": 0.8472
+    },
+    {
+      "background": "WT",
+      "ra_dose": 1,
+      "n_fixed_points": 1,
+      "published_fixed_points": 1,
+      "phenotypes": [
+        "differentiated"
+      ],
+      "published_phenotypes": [
+        "differentiated"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.0,
+      "differentiated_prob": 1.0,
+      "arrested_prob": 0.0
+    },
+    {
+      "background": "WT",
+      "ra_dose": 2,
+      "n_fixed_points": 1,
+      "published_fixed_points": 1,
+      "phenotypes": [
+        "differentiated"
+      ],
+      "published_phenotypes": [
+        "differentiated"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.0,
+      "differentiated_prob": 1.0,
+      "arrested_prob": 0.0
+    },
+    {
+      "background": "PML::RARA",
+      "ra_dose": 0,
+      "n_fixed_points": 2,
+      "published_fixed_points": 2,
+      "phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "published_phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.2533,
+      "differentiated_prob": 0.0,
+      "arrested_prob": 0.7467
+    },
+    {
+      "background": "PML::RARA",
+      "ra_dose": 1,
+      "n_fixed_points": 2,
+      "published_fixed_points": 2,
+      "phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "published_phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.1612,
+      "differentiated_prob": 0.8388,
+      "arrested_prob": 0.0
+    },
+    {
+      "background": "PML::RARA",
+      "ra_dose": 2,
+      "n_fixed_points": 1,
+      "published_fixed_points": 1,
+      "phenotypes": [
+        "differentiated"
+      ],
+      "published_phenotypes": [
+        "differentiated"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.0,
+      "differentiated_prob": 1.0,
+      "arrested_prob": 0.0
+    },
+    {
+      "background": "PLZF::RARA",
+      "ra_dose": 0,
+      "n_fixed_points": 2,
+      "published_fixed_points": 2,
+      "phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "published_phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.259,
+      "differentiated_prob": 0.0,
+      "arrested_prob": 0.741
+    },
+    {
+      "background": "PLZF::RARA",
+      "ra_dose": 1,
+      "n_fixed_points": 2,
+      "published_fixed_points": 2,
+      "phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "published_phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.1258,
+      "differentiated_prob": 0.8742,
+      "arrested_prob": 0.0
+    },
+    {
+      "background": "PLZF::RARA",
+      "ra_dose": 2,
+      "n_fixed_points": 2,
+      "published_fixed_points": 2,
+      "phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "published_phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "exact_match": true,
+      "proliferative_prob": 0.1257,
+      "differentiated_prob": 0.8743,
+      "arrested_prob": 0.0
+    }
+  ],
+  "ezh2_comparison": {
+    "matches_published_conclusion": true,
+    "conclusion_summary": "At PLZF::RARA RA=2: unperturbed (21 global FPs, P(prolif)=0.126) and canonical-only EZH2:PRC2%0 (21 global FPs, P(prolif)=0.124) both retain the resistant proliferative attractor, whereas full EZH2 KO (12 global FPs, P(prolif)=0.000) eliminates proliferation completely \u2014 matching S\u00e1nchez-Villanueva et al. (2025).",
+    "variants": [
+      {
+        "variant": "no_perturbation",
+        "label": "No perturbation",
+        "ra_dose": 1,
+        "global_fixed_points": 21,
+        "scenario_fixed_points": 2,
+        "phenotypes": [
+          "differentiated",
+          "proliferative"
+        ],
+        "proliferative_prob": 0.1258,
+        "differentiated_prob": 0.8742,
+        "rate_ensemble_prolif_mean": 0.1205,
+        "rate_ensemble_prolif_std": 0.1471,
+        "rate_ensemble_prolif_ci95": [
+          0.0019,
+          0.4586
+        ]
+      },
+      {
+        "variant": "no_perturbation",
+        "label": "No perturbation",
+        "ra_dose": 2,
+        "global_fixed_points": 21,
+        "scenario_fixed_points": 2,
+        "phenotypes": [
+          "differentiated",
+          "proliferative"
+        ],
+        "proliferative_prob": 0.1258,
+        "differentiated_prob": 0.8742,
+        "rate_ensemble_prolif_mean": 0.1606,
+        "rate_ensemble_prolif_std": 0.1699,
+        "rate_ensemble_prolif_ci95": [
+          0.0192,
+          0.5163
+        ]
+      },
+      {
+        "variant": "ezh2_canonical_edgetic",
+        "label": "EZH2:PRC2%0 (canonical inhibition / GSK126)",
+        "ra_dose": 1,
+        "global_fixed_points": 21,
+        "scenario_fixed_points": 2,
+        "phenotypes": [
+          "differentiated",
+          "proliferative"
+        ],
+        "proliferative_prob": 0.1243,
+        "differentiated_prob": 0.8757,
+        "rate_ensemble_prolif_mean": 0.1542,
+        "rate_ensemble_prolif_std": 0.1321,
+        "rate_ensemble_prolif_ci95": [
+          0.0211,
+          0.4067
+        ]
+      },
+      {
+        "variant": "ezh2_canonical_edgetic",
+        "label": "EZH2:PRC2%0 (canonical inhibition / GSK126)",
+        "ra_dose": 2,
+        "global_fixed_points": 21,
+        "scenario_fixed_points": 2,
+        "phenotypes": [
+          "differentiated",
+          "proliferative"
+        ],
+        "proliferative_prob": 0.1243,
+        "differentiated_prob": 0.8757,
+        "rate_ensemble_prolif_mean": 0.1197,
+        "rate_ensemble_prolif_std": 0.1244,
+        "rate_ensemble_prolif_ci95": [
+          0.0071,
+          0.3624
+        ]
+      },
+      {
+        "variant": "ezh2_ko",
+        "label": "EZH2 KO (total loss / MS1943)",
+        "ra_dose": 1,
+        "global_fixed_points": 12,
+        "scenario_fixed_points": 1,
+        "phenotypes": [
+          "differentiated"
+        ],
+        "proliferative_prob": 0.0,
+        "differentiated_prob": 1.0,
+        "rate_ensemble_prolif_mean": 0.0,
+        "rate_ensemble_prolif_std": 0.0,
+        "rate_ensemble_prolif_ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "variant": "ezh2_ko",
+        "label": "EZH2 KO (total loss / MS1943)",
+        "ra_dose": 2,
+        "global_fixed_points": 12,
+        "scenario_fixed_points": 1,
+        "phenotypes": [
+          "differentiated"
+        ],
+        "proliferative_prob": 0.0,
+        "differentiated_prob": 1.0,
+        "rate_ensemble_prolif_mean": 0.0,
+        "rate_ensemble_prolif_std": 0.0001,
+        "rate_ensemble_prolif_ci95": [
+          0.0,
+          0.0003
+        ]
+      }
+    ]
+  },
+  "perturbation_scan": {
+    "n_tested": 58,
+    "baseline_proliferative": 0.1295,
+    "baseline_differentiated": 0.8705,
+    "reproduced_blocking_differentiation": [
+      "E2F1 OE",
+      "PLZF_RARA OE",
+      "RARA KO",
+      "SPI1 KO"
+    ],
+    "published_blocking_differentiation": [
+      "PLZF_RARA OE",
+      "RARA KO",
+      "SPI1 KO"
+    ],
+    "blocking_differentiation_exact_match": false,
+    "reproduced_blocking_proliferation": [
+      "CAK KO",
+      "CDKN1A OE",
+      "CDKN1B OE",
+      "CEBPAB OE",
+      "E2F1 KO",
+      "EZH2 KO",
+      "MYC KO",
+      "PLZF_RARA KO",
+      "RB1 OE",
+      "SPI1 OE",
+      "USP37 KO"
+    ],
+    "published_blocking_proliferation": [
+      "CAK KO",
+      "CDKN1A OE",
+      "CDKN1B OE",
+      "CEBPAB OE",
+      "E2F1 KO",
+      "EZH2 KO",
+      "MYC KO",
+      "PLZF_RARA KO",
+      "RB1 OE",
+      "USP37 KO"
+    ],
+    "blocking_proliferation_exact_match": false
+  },
+  "uncertainty": {
+    "baseline_proliferative": 0.1295,
+    "prolif_mean": 0.1863,
+    "prolif_std": 0.2001,
+    "prolif_ci95": [
+      0.0025,
+      0.6438
+    ],
+    "update_scheme_agreement": true,
+    "asynchronous_fixed_points": 2,
+    "synchronous_fixed_points": 2,
+    "synchronous_cycles_detected": false,
+    "rate_ensemble_size": 24,
+    "rate_log10_sigma": 0.5,
+    "uncertainty_signals": [
+      {
+        "kind": "ensemble_disagreement",
+        "value": 0.44459639525861244,
+        "raw": 0.20012311383252088,
+        "units": "probability",
+        "source": "logical-rate-ensemble:colomoto-mpbn-cmaboss",
+        "calibrated": false,
+        "per_residue": null,
+        "details": {
+          "n_members": 24,
+          "mean": 0.18633760272611963,
+          "scale": 0.25
+        }
+      },
+      {
+        "kind": "error_bar",
+        "value": 0.44468324817037713,
+        "raw": 0.2001935141994468,
+        "units": "probability",
+        "source": "logical-total:colomoto-mpbn-cmaboss",
+        "calibrated": false,
+        "per_residue": null,
+        "details": {
+          "prolif_mean": 0.18633760272611966,
+          "prolif_std": 0.20012311383252088,
+          "prolif_ci95": [
+            0.00246875,
+            0.6438125000000001
+          ],
+          "update_scheme_agreement": true,
+          "rate_log10_sigma": 0.5
+        }
+      }
+    ]
+  },
+  "cross_scale_ezh2_ddg": [
+    {
+      "ddg_kcal": 0.0,
+      "sigma_kcal": 1.0,
+      "folded_fraction_mean": 0.9997,
+      "folded_fraction_std": 0.0006,
+      "prolif_mean": 0.1279,
+      "prolif_std": 0.0004,
+      "prolif_ci95": [
+        0.1275,
+        0.1287
+      ],
+      "diff_mean": 0.8721
+    },
+    {
+      "ddg_kcal": 2.0,
+      "sigma_kcal": 1.0,
+      "folded_fraction_mean": 0.9858,
+      "folded_fraction_std": 0.0151,
+      "prolif_mean": 0.1279,
+      "prolif_std": 0.0005,
+      "prolif_ci95": [
+        0.127,
+        0.1287
+      ],
+      "diff_mean": 0.8721
+    },
+    {
+      "ddg_kcal": 4.0,
+      "sigma_kcal": 1.0,
+      "folded_fraction_mean": 0.773,
+      "folded_fraction_std": 0.1829,
+      "prolif_mean": 0.128,
+      "prolif_std": 0.0009,
+      "prolif_ci95": [
+        0.1263,
+        0.1292
+      ],
+      "diff_mean": 0.872
+    },
+    {
+      "ddg_kcal": 5.0,
+      "sigma_kcal": 1.0,
+      "folded_fraction_mean": 0.4964,
+      "folded_fraction_std": 0.2677,
+      "prolif_mean": 0.1271,
+      "prolif_std": 0.0015,
+      "prolif_ci95": [
+        0.1239,
+        0.1291
+      ],
+      "diff_mean": 0.8729
+    },
+    {
+      "ddg_kcal": 6.0,
+      "sigma_kcal": 1.0,
+      "folded_fraction_mean": 0.2327,
+      "folded_fraction_std": 0.2172,
+      "prolif_mean": 0.1246,
+      "prolif_std": 0.0027,
+      "prolif_ci95": [
+        0.121,
+        0.1284
+      ],
+      "diff_mean": 0.8754
+    },
+    {
+      "ddg_kcal": 8.0,
+      "sigma_kcal": 1.0,
+      "folded_fraction_mean": 0.0191,
+      "folded_fraction_std": 0.0326,
+      "prolif_mean": 0.0456,
+      "prolif_std": 0.0601,
+      "prolif_ci95": [
+        0.0,
+        0.1231
+      ],
+      "diff_mean": 0.9544
+    }
+  ]
+}

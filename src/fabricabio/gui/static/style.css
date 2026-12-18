@@ -128,3 +128,19 @@ svg.spark{width:100%;height:46px}
 .g-hist-wrap { padding: 8px; border-left: 1px solid var(--line); max-height: 180px; overflow-y: auto; }
 .g-edit-hist { margin: 0; padding-left: 18px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
 .g-empty { padding: 14px; color: var(--muted); font-size: 12px; text-align: center; }
+
+/* APL Logical Network panel (Milestone 6) */
+.apl-panel { margin-top: 12px; }
+.apl-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 10px 12px; border-bottom: 1px solid var(--border, #2a3140); }
+.apl-controls label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted, #9aa4b2); }
+.apl-controls select, .apl-controls input[type=number] { background: var(--bg, #0f131a); color: var(--fg, #e6edf3); border: 1px solid var(--border, #2a3140); border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+.apl-check { flex-direction: row !important; align-items: center; gap: 6px !important; padding-bottom: 5px; }
+.apl-ddg-row { display: flex; gap: 4px; align-items: center; }
+.apl-results { padding: 12px; }
+.apl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px; }
+.apl-card { background: rgba(255,255,255,0.02); border: 1px solid var(--border, #2a3140); border-radius: 6px; padding: 10px; }
+.apl-card-h { font-weight: 600; font-size: 12px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.apl-bars { display: flex; flex-direction: column; gap: 5px; }
+.apl-bar-row { display: grid; grid-template-columns: 125px 1fr 48px; align-items: center; gap: 8px; font-size: 12px; }
+.apl-bar { height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+.apl-bar > div { height: 100%; border-radius: 4px; }

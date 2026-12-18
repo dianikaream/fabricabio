@@ -45,7 +45,7 @@ STABILITY_ESTIMATORS = ("lra", "fake")
 # (level, name) in BackendRegistry.scale_builders (see registry.scale_feature).
 SCALE_LEVELS = ("cell", "tissue", "organism")
 SCALE_MODELS: dict[str, tuple[str, ...]] = {
-    "cell": ("none", "cobra"),
+    "cell": ("none", "cobra", "logical"),
     "tissue": ("none",),
     "organism": ("none",),
 }

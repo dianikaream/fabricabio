@@ -443,7 +443,7 @@ async function renderScale(force) {
   const data = await api("/api/scales");
   S.scale = data;
   $("scaleDisclaimer").textContent = data.disclaimer + " Hatched = not modeled yet.";
-  drawRuler(data); drawCards(data);
+  drawRuler(data); drawCards(data); initAplLogical();
 }
 
 function drawRuler(data) {
@@ -927,3 +927,101 @@ $("gEditApply").onclick = () => guarded(async () => {
   S.genome = r.genome; S.genomeWarnings = r.warnings || [];
   toast(r.label, true); applyState(r.state); renderGenomeFromCache();
 });
+
+// -- APL Logical Network panel (Milestone 6) ----------------------------------------
+async function initAplLogical() {
+  if (S.aplMeta) return;
+  try {
+    const meta = await api("/api/logical/meta");
+    S.aplMeta = meta;
+    $("aplMetaInfo").textContent = "· " + meta.n_species + " species · Sánchez-Villanueva et al. (2025)";
+    const tc = meta.toolchain || {};
+    $("aplBackendChip").textContent = tc.mpbn && tc.cmaboss ? "mpbn + cmaboss" : "python-ctmc";
+    const opts = (meta.species || []).map((s) => '<option value="' + esc(s) + '">' + esc(s) + "</option>").join("");
+    $("aplCustomNode").innerHTML = opts;
+    $("aplDdgNode").innerHTML = opts;
+    if ((meta.species || []).includes("EZH2")) {
+      $("aplCustomNode").value = "EZH2";
+      $("aplDdgNode").value = "EZH2";
+    }
+  } catch (e) {
+    $("aplMetaInfo").textContent = "· model unavailable";
+  }
+}
+
+$("aplPreset").onchange = () => {
+  const isCustom = $("aplPreset").value === "custom";
+  $("aplCustomNodeWrap").hidden = !isCustom;
+  $("aplCustomModeWrap").hidden = !isCustom;
+};
+$("aplCrossScale").onchange = () => {
+  $("aplDdgWrap").hidden = !$("aplCrossScale").checked;
+};
+
+$("aplRunBtn").onclick = () => guarded(async () => {
+  $("aplRunBtn").disabled = true;
+  $("aplResults").innerHTML = '<span class="muted">Running exact attractor search + stochastic rate ensemble via JobManager…</span>';
+  try {
+    const payload = {
+      background: $("aplBg").value,
+      ra_dose: Number($("aplDose").value),
+      preset: $("aplPreset").value,
+      custom_node: $("aplCustomNode").value,
+      custom_mode: $("aplCustomMode").value,
+      use_cross_scale: $("aplCrossScale").checked,
+      ddg_node: $("aplDdgNode").value,
+      ddg_kcal: Number($("aplDdgVal").value),
+      ddg_sigma: Number($("aplDdgSig").value),
+      rate_ensemble_size: 10,
+      sample_count: 2000,
+      wait: true,
+    };
+    const r = await api("/api/logical/run", payload);
+    renderAplResult(r.result, r.job);
+    if (typeof refreshJobs === "function") refreshJobs();
+  } finally {
+    $("aplRunBtn").disabled = false;
+  }
+});
+
+function renderAplResult(res, job) {
+  if (!res) { $("aplResults").textContent = "No result returned."; return; }
+  const att = res.attractors, st = res.stochastic, pub = res.published_comparison || {};
+  const pct = (v) => (v * 100).toFixed(1) + "%";
+  const matchBadge = pub.matches_published === true
+    ? '<span class="chip modeled">Matches published</span>'
+    : pub.matches_published === false
+      ? '<span class="chip failed">Differs from published</span>'
+      : '<span class="chip stale">Custom perturbation</span>';
+  let h = '<div class="apl-grid">';
+  h += '<div class="apl-card"><div class="apl-card-h">Exact attractors <span class="muted small">(' + esc(res.backend) + ')</span></div>'
+     + '<div class="kv"><span class="k">scenario</span><span class="mono">' + esc(res.background) + ' · RA=' + res.ra_dose + (res.perturbations.length ? ' · ' + esc(res.perturbations.join(', ')) : '') + '</span>'
+     + '<span class="k">fixed points</span><span class="mono">' + att.n_fixed_points + ' (trap spaces: ' + att.n_minimal_trap_spaces + ', cyclic: ' + att.cyclic_attractors_detected + ')</span>'
+     + '<span class="k">phenotypes</span><span class="mono">' + esc((att.phenotypes || []).join(', ') || 'none') + '</span>'
+     + '<span class="k">update schemes</span><span class="mono">' + (st.update_scheme_agreement ? 'async & sync agree' : 'scheme discrepancy') + '</span></div></div>';
+
+  h += '<div class="apl-card"><div class="apl-card-h">Stochastic fate probabilities &amp; uncertainty</div>'
+     + '<div class="apl-bars">'
+     + '<div class="apl-bar-row"><span>Proliferative (E2F1)</span><div class="apl-bar"><div style="width:' + pct(st.baseline_proliferative) + ';background:#4ade80"></div></div><span class="mono">' + pct(st.baseline_proliferative) + '</span></div>'
+     + '<div class="apl-bar-row"><span>Differentiated (SPI1)</span><div class="apl-bar"><div style="width:' + pct(st.baseline_differentiated) + ';background:#facc15"></div></div><span class="mono">' + pct(st.baseline_differentiated) + '</span></div>'
+     + '<div class="apl-bar-row"><span>Arrested (CDKN1A)</span><div class="apl-bar"><div style="width:' + pct(st.baseline_arrested) + ';background:#f87171"></div></div><span class="mono">' + pct(st.baseline_arrested) + '</span></div>'
+     + '</div>'
+     + '<div class="mono small" style="margin-top:6px">Rate ensemble (n=' + st.rate_ensemble_size + ', log10 σ=' + st.rate_log10_sigma + '): '
+     + 'P(prolif) = ' + st.prolif_mean.toFixed(3) + ' ± ' + st.prolif_std.toFixed(3)
+     + ' [95% CI ' + st.prolif_ci95[0].toFixed(3) + '–' + st.prolif_ci95[1].toFixed(3) + '] · u=' + res.uncertainty.toFixed(2) + '</div></div>';
+
+  h += '<div class="apl-card"><div class="apl-card-h">Comparison to published paper ' + matchBadge + '</div>'
+     + '<div class="small">' + esc(pub.note || '') + '</div>'
+     + '<div class="muted small" style="margin-top:6px">' + esc(pub.citation || '') + ' · Job ' + esc(job ? job.id : '') + (job && job.elapsed_s != null ? ' (' + job.elapsed_s + 's)' : '') + '</div></div>';
+
+  if (res.cross_scale) {
+    const cs = res.cross_scale;
+    h += '<div class="apl-card"><div class="apl-card-h">Cross-scale molecular → logical bridge</div>'
+       + '<div class="kv"><span class="k">molecular input</span><span class="mono">' + esc(cs.target_node) + ' ddG = ' + cs.ddg_kcal + ' ± ' + cs.sigma_kcal + ' kcal/mol</span>'
+       + '<span class="k">folded fraction</span><span class="mono">' + cs.folded_fraction_mean.toFixed(3) + ' ± ' + cs.folded_fraction_std.toFixed(3) + '</span>'
+       + '<span class="k">P(proliferative)</span><span class="mono">' + cs.prolif_mean.toFixed(3) + ' ± ' + cs.prolif_std.toFixed(3) + ' [95% CI ' + cs.prolif_ci95[0].toFixed(3) + '–' + cs.prolif_ci95[1].toFixed(3) + ']</span>'
+       + '<span class="k">P(differentiated)</span><span class="mono">' + cs.diff_mean.toFixed(3) + ' · u=' + cs.uncertainty.toFixed(2) + '</span></div></div>';
+  }
+  h += '</div>';
+  $("aplResults").innerHTML = h;
+}

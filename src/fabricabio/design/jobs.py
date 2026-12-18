@@ -40,7 +40,7 @@ from .document import DesignError
 
 JOB_STATUSES = ("queued", "running", "completed", "canceled", "failed")
 ACTIVE = ("queued", "running")
-JOB_KINDS = ("run", "adaptive", "refine")
+JOB_KINDS = ("run", "adaptive", "refine", "logical")
 HISTORY_LIMIT = 100
 
 
@@ -108,6 +108,13 @@ class LocalJobBackend:
 
     def run(self, job: Job, control: RunControl) -> dict[str, Any]:
         s = self.session
+        if job.kind == "logical":
+            from ..gui.logical_api import run_apl_logical_query
+
+            res = run_apl_logical_query(s.registry.root, dict(job.params))
+            if control.cancelled:
+                raise RunCancelled("logical run cancelled")
+            return {"logical": res}
         if job.kind == "adaptive":
             policy = job.params.get("_policy")
             options = {k: v for k, v in job.params.items() if k != "_policy"}

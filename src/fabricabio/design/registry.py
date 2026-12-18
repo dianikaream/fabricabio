@@ -36,6 +36,7 @@ class BackendRegistry:
         # backend registers itself here (and its name in document.SCALE_MODELS).
         self.scale_builders: dict[tuple[str, str], Any] = {
             ("cell", "cobra"): self._build_cell_cobra,
+            ("cell", "logical"): self._build_cell_logical,
         }
 
     def scale_feature(self, level: str, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any):
@@ -163,5 +164,76 @@ class BackendRegistry:
             model_source,
             backend,
             upstream_perturbations=upstream_perts,
+        )
+        return feat, input_names
+
+    def _build_cell_logical(
+        self, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any
+    ) -> tuple[Any, list[str]]:
+        """Build a Cell-scale APL logical-network Feature node.
+
+        spec.context may be empty (defaults to "PLZF::RARA:2"), or "BG:RA" or
+        "BG:RA:TARGET_NODE" (e.g. "PLZF::RARA:2:EZH2"). When TARGET_NODE is given
+        and stability nodes exist in the design, the first stability node is wired
+        across scales into the logical model via molecular_to_logical_feature.
+        """
+        from ..backends.logical_colomoto import default_logical_backend
+        from ..features.logical import (
+            APL_MODEL_RELATIVE_PATH,
+            logical_model_feature,
+            logical_uncertainty_feature,
+            molecular_to_logical_feature,
+        )
+
+        raw = (spec.context or "").strip()
+        parts = [p.strip() for p in raw.split(":")] if raw else []
+        # Handle "PLZF::RARA" double-colon cleanly
+        bg = "PLZF::RARA"
+        ra_dose = 2
+        target_node = ""
+        if raw:
+            if "::" in raw:
+                idx = raw.index("::")
+                rest = raw[idx + 2 :]
+                sub = rest.split(":")
+                bg = raw[: idx + 2] + sub[0]
+                if len(sub) >= 2 and sub[1].isdigit():
+                    ra_dose = int(sub[1])
+                if len(sub) >= 3:
+                    target_node = sub[2]
+            else:
+                if parts[0] in ("WT", "PML::RARA", "PLZF::RARA"):
+                    bg = parts[0]
+                if len(parts) >= 2 and parts[1].isdigit():
+                    ra_dose = int(parts[1])
+                if len(parts) >= 3:
+                    target_node = parts[2]
+
+        sbml = self._path(str(APL_MODEL_RELATIVE_PATH))
+        backend = default_logical_backend(threads=self.threads or 4)
+        model_f = logical_model_feature(
+            "scale/cell/model", sbml, genetic_background=bg, ra_dose=ra_dose
+        )
+        input_names: list[str] = []
+        if target_node:
+            stab_nodes = [
+                n for n in nodes.values() if getattr(n, "kind", None) == "stability" and n.feature
+            ]
+            if stab_nodes:
+                sn = stab_nodes[0]
+                input_names.append(sn.name)
+                feat = molecular_to_logical_feature(
+                    "scale/cell",
+                    model_f,
+                    sn.feature,
+                    backend,
+                    target_node=target_node,
+                    n_draws=12,
+                    sample_count=1000,
+                )
+                return feat, input_names
+
+        feat = logical_uncertainty_feature(
+            "scale/cell", model_f, backend, rate_ensemble_size=8, sample_count=1000
         )
         return feat, input_names
