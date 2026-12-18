@@ -1,0 +1,741 @@
+{
+  "model": {
+    "id": "e_coli_core",
+    "n_reactions": 95,
+    "n_metabolites": 72,
+    "n_genes": 137,
+    "objective_reaction": "Biomass_Ecoli_core",
+    "wt_objective": 0.873922
+  },
+  "experimental_validation": {
+    "dataset": "Price et al. (2018) Nature 557:503-509 / Wetmore et al. (2015) mBio 6(3):e00306-15 (Keio_ML9 RB-TnSeq, M9 + D-Glucose, 3 replicates)",
+    "n_core_b_genes": 136,
+    "n_measured": 110,
+    "n_unmeasured": 26,
+    "unmeasured_fba_essential": [
+      "icd",
+      "gapA",
+      "ptsH",
+      "ptsI",
+      "eno",
+      "pgk"
+    ],
+    "unmeasured_fba_impaired": [
+      "aceF",
+      "lpd",
+      "atpC",
+      "atpD",
+      "atpG",
+      "atpA",
+      "atpH",
+      "atpF",
+      "atpE",
+      "atpB",
+      "tpiA"
+    ],
+    "spearman_rho": 0.5399,
+    "spearman_ci95": [
+      0.4185,
+      0.6453
+    ],
+    "pearson_r": 0.1402,
+    "pearson_ci95": [
+      -0.0476,
+      0.3946
+    ],
+    "classification_strong_defect_le_neg2": {
+      "tp": 2,
+      "tn": 85,
+      "fp": 18,
+      "fn": 5,
+      "accuracy": 0.7909,
+      "sensitivity": 0.2857,
+      "specificity": 0.8252,
+      "precision": 0.1,
+      "mcc": 0.0702
+    },
+    "classification_moderate_defect_le_neg1": {
+      "tp": 3,
+      "tn": 78,
+      "fp": 17,
+      "fn": 12,
+      "accuracy": 0.7364,
+      "sensitivity": 0.2,
+      "specificity": 0.8211,
+      "precision": 0.15,
+      "mcc": 0.0187
+    },
+    "true_positives_strong": [
+      {
+        "b_number": "b0114",
+        "gene_name": "aceE",
+        "reactions": "PDH",
+        "fba_growth": 0.796696,
+        "fba_rel_growth": 0.9116,
+        "mean_fitness": -2.1197,
+        "sd_fitness": 0.9963
+      },
+      {
+        "b_number": "b0720",
+        "gene_name": "gltA",
+        "reactions": "CS",
+        "fba_growth": 0.0,
+        "fba_rel_growth": 0.0,
+        "mean_fitness": -3.611,
+        "sd_fitness": 0.3579
+      }
+    ],
+    "false_positives_strong": [
+      {
+        "b_number": "b0721",
+        "gene_name": "sdhC",
+        "reactions": "SUCDi",
+        "fba_growth": 0.814298,
+        "fba_rel_growth": 0.9318,
+        "mean_fitness": -0.3683,
+        "sd_fitness": 0.2631
+      },
+      {
+        "b_number": "b0722",
+        "gene_name": "sdhD",
+        "reactions": "SUCDi",
+        "fba_growth": 0.814298,
+        "fba_rel_growth": 0.9318,
+        "mean_fitness": -0.169,
+        "sd_fitness": 0.4641
+      },
+      {
+        "b_number": "b0723",
+        "gene_name": "sdhA",
+        "reactions": "SUCDi",
+        "fba_growth": 0.814298,
+        "fba_rel_growth": 0.9318,
+        "mean_fitness": -0.22,
+        "sd_fitness": 0.2139
+      },
+      {
+        "b_number": "b0724",
+        "gene_name": "sdhB",
+        "reactions": "SUCDi",
+        "fba_growth": 0.814298,
+        "fba_rel_growth": 0.9318,
+        "mean_fitness": -0.336,
+        "sd_fitness": 0.343
+      },
+      {
+        "b_number": "b2276",
+        "gene_name": "nuoN",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.2793,
+        "sd_fitness": 0.2331
+      },
+      {
+        "b_number": "b2277",
+        "gene_name": "nuoM",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.397,
+        "sd_fitness": 0.0746
+      },
+      {
+        "b_number": "b2278",
+        "gene_name": "nuoL",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.3707,
+        "sd_fitness": 0.1688
+      },
+      {
+        "b_number": "b2279",
+        "gene_name": "nuoK",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.167,
+        "sd_fitness": 0.6895
+      },
+      {
+        "b_number": "b2280",
+        "gene_name": "nuoJ",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.3187,
+        "sd_fitness": 0.2869
+      },
+      {
+        "b_number": "b2281",
+        "gene_name": "nuoI",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.1077,
+        "sd_fitness": 0.2525
+      },
+      {
+        "b_number": "b2282",
+        "gene_name": "nuoH",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.4287,
+        "sd_fitness": 0.4584
+      },
+      {
+        "b_number": "b2283",
+        "gene_name": "nuoG",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.2503,
+        "sd_fitness": 0.1502
+      },
+      {
+        "b_number": "b2284",
+        "gene_name": "nuoF",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.1857,
+        "sd_fitness": 0.2726
+      },
+      {
+        "b_number": "b2285",
+        "gene_name": "nuoE",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.2543,
+        "sd_fitness": 0.5176
+      },
+      {
+        "b_number": "b2286",
+        "gene_name": "nuoC",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.3447,
+        "sd_fitness": 0.267
+      },
+      {
+        "b_number": "b2287",
+        "gene_name": "nuoB",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.2547,
+        "sd_fitness": 0.0764
+      },
+      {
+        "b_number": "b2288",
+        "gene_name": "nuoA",
+        "reactions": "NADH16",
+        "fba_growth": 0.211663,
+        "fba_rel_growth": 0.2422,
+        "mean_fitness": -0.3823,
+        "sd_fitness": 0.2044
+      },
+      {
+        "b_number": "b3236",
+        "gene_name": "mdh",
+        "reactions": "MDH",
+        "fba_growth": 0.825819,
+        "fba_rel_growth": 0.945,
+        "mean_fitness": -1.744,
+        "sd_fitness": 0.352
+      }
+    ],
+    "false_negatives_strong": [
+      {
+        "b_number": "b0118",
+        "gene_name": "acnB",
+        "reactions": "ACONTa;ACONTb",
+        "fba_growth": 0.873922,
+        "fba_rel_growth": 1.0,
+        "mean_fitness": -2.479,
+        "sd_fitness": 0.3454
+      },
+      {
+        "b_number": "b0726",
+        "gene_name": "sucA",
+        "reactions": "AKGDH",
+        "fba_growth": 0.858307,
+        "fba_rel_growth": 0.9821,
+        "mean_fitness": -2.8517,
+        "sd_fitness": 0.4034
+      },
+      {
+        "b_number": "b3870",
+        "gene_name": "glnA",
+        "reactions": "GLNS",
+        "fba_growth": 0.873922,
+        "fba_rel_growth": 1.0,
+        "mean_fitness": -2.1653,
+        "sd_fitness": 0.6299
+      },
+      {
+        "b_number": "b3916",
+        "gene_name": "pfkA",
+        "reactions": "PFK",
+        "fba_growth": 0.873922,
+        "fba_rel_growth": 1.0,
+        "mean_fitness": -2.6417,
+        "sd_fitness": 0.68
+      },
+      {
+        "b_number": "b3956",
+        "gene_name": "ppc",
+        "reactions": "PPC",
+        "fba_growth": 0.870745,
+        "fba_rel_growth": 0.9964,
+        "mean_fitness": -3.456,
+        "sd_fitness": 0.2229
+      }
+    ]
+  },
+  "ddg_uncertainty_sweep": [
+    {
+      "ddg_kcal": 0.0,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.9999,
+      "alpha_std": 0.0004,
+      "nominal_rel_growth": 1.0,
+      "mean_rel_growth": 1.0,
+      "std_rel_growth": 0.0,
+      "ci95_rel_growth": [
+        0.9999,
+        1.0
+      ],
+      "graph_uncertainty": 0.0001
+    },
+    {
+      "ddg_kcal": 2.0,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.9899,
+      "alpha_std": 0.009,
+      "nominal_rel_growth": 0.9996,
+      "mean_rel_growth": 0.9995,
+      "std_rel_growth": 0.0005,
+      "ci95_rel_growth": [
+        0.9982,
+        0.9999
+      ],
+      "graph_uncertainty": 0.0018
+    },
+    {
+      "ddg_kcal": 4.0,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.809,
+      "alpha_std": 0.1188,
+      "nominal_rel_growth": 0.9917,
+      "mean_rel_growth": 0.9904,
+      "std_rel_growth": 0.0061,
+      "ci95_rel_growth": [
+        0.9755,
+        0.998
+      ],
+      "graph_uncertainty": 0.0237
+    },
+    {
+      "ddg_kcal": 4.5,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.6719,
+      "alpha_std": 0.1608,
+      "nominal_rel_growth": 0.9845,
+      "mean_rel_growth": 0.9827,
+      "std_rel_growth": 0.01,
+      "ci95_rel_growth": [
+        0.9551,
+        0.9957
+      ],
+      "graph_uncertainty": 0.0384
+    },
+    {
+      "ddg_kcal": 5.0,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.5013,
+      "alpha_std": 0.1778,
+      "nominal_rel_growth": 0.9748,
+      "mean_rel_growth": 0.9693,
+      "std_rel_growth": 0.0252,
+      "ci95_rel_growth": [
+        0.9353,
+        0.9913
+      ],
+      "graph_uncertainty": 0.0915
+    },
+    {
+      "ddg_kcal": 5.5,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.3302,
+      "alpha_std": 0.1591,
+      "nominal_rel_growth": 0.9536,
+      "mean_rel_growth": 0.9245,
+      "std_rel_growth": 0.1072,
+      "ci95_rel_growth": [
+        0.5393,
+        0.9839
+      ],
+      "graph_uncertainty": 0.3001
+    },
+    {
+      "ddg_kcal": 6.0,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.1922,
+      "alpha_std": 0.1163,
+      "nominal_rel_growth": 0.9343,
+      "mean_rel_growth": 0.795,
+      "std_rel_growth": 0.2253,
+      "ci95_rel_growth": [
+        0.2514,
+        0.9741
+      ],
+      "graph_uncertainty": 0.474
+    },
+    {
+      "ddg_kcal": 7.0,
+      "sigma_kcal": 0.5,
+      "alpha_mean": 0.049,
+      "alpha_std": 0.0383,
+      "nominal_rel_growth": 0.239,
+      "mean_rel_growth": 0.3055,
+      "std_rel_growth": 0.2194,
+      "ci95_rel_growth": [
+        0.0513,
+        0.9333
+      ],
+      "graph_uncertainty": 0.4675
+    },
+    {
+      "ddg_kcal": 0.0,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.9993,
+      "alpha_std": 0.0021,
+      "nominal_rel_growth": 1.0,
+      "mean_rel_growth": 1.0,
+      "std_rel_growth": 0.0001,
+      "ci95_rel_growth": [
+        0.9997,
+        1.0
+      ],
+      "graph_uncertainty": 0.0004
+    },
+    {
+      "ddg_kcal": 2.0,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.9773,
+      "alpha_std": 0.0428,
+      "nominal_rel_growth": 0.9996,
+      "mean_rel_growth": 0.9989,
+      "std_rel_growth": 0.0022,
+      "ci95_rel_growth": [
+        0.9924,
+        1.0
+      ],
+      "graph_uncertainty": 0.0085
+    },
+    {
+      "ddg_kcal": 4.0,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.7553,
+      "alpha_std": 0.2327,
+      "nominal_rel_growth": 0.9917,
+      "mean_rel_growth": 0.9817,
+      "std_rel_growth": 0.0465,
+      "ci95_rel_growth": [
+        0.9363,
+        0.9996
+      ],
+      "graph_uncertainty": 0.1567
+    },
+    {
+      "ddg_kcal": 4.5,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.6373,
+      "alpha_std": 0.2706,
+      "nominal_rel_growth": 0.9845,
+      "mean_rel_growth": 0.9575,
+      "std_rel_growth": 0.1063,
+      "ci95_rel_growth": [
+        0.5658,
+        0.9991
+      ],
+      "graph_uncertainty": 0.2984
+    },
+    {
+      "ddg_kcal": 5.0,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.5032,
+      "alpha_std": 0.2842,
+      "nominal_rel_growth": 0.9748,
+      "mean_rel_growth": 0.9083,
+      "std_rel_growth": 0.1836,
+      "ci95_rel_growth": [
+        0.2644,
+        0.9979
+      ],
+      "graph_uncertainty": 0.4235
+    },
+    {
+      "ddg_kcal": 5.5,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.3681,
+      "alpha_std": 0.269,
+      "nominal_rel_growth": 0.9536,
+      "mean_rel_growth": 0.8255,
+      "std_rel_growth": 0.2672,
+      "ci95_rel_growth": [
+        0.1203,
+        0.9955
+      ],
+      "graph_uncertainty": 0.5166
+    },
+    {
+      "ddg_kcal": 6.0,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.2477,
+      "alpha_std": 0.2283,
+      "nominal_rel_growth": 0.9343,
+      "mean_rel_growth": 0.7028,
+      "std_rel_growth": 0.3303,
+      "ci95_rel_growth": [
+        0.054,
+        0.9909
+      ],
+      "graph_uncertainty": 0.5692
+    },
+    {
+      "ddg_kcal": 7.0,
+      "sigma_kcal": 1.0,
+      "alpha_mean": 0.0865,
+      "alpha_std": 0.1188,
+      "nominal_rel_growth": 0.239,
+      "mean_rel_growth": 0.3829,
+      "std_rel_growth": 0.3466,
+      "ci95_rel_growth": [
+        0.0107,
+        0.9734
+      ],
+      "graph_uncertainty": 0.5809
+    },
+    {
+      "ddg_kcal": 0.0,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.9967,
+      "alpha_std": 0.0128,
+      "nominal_rel_growth": 1.0,
+      "mean_rel_growth": 0.9998,
+      "std_rel_growth": 0.0006,
+      "ci95_rel_growth": [
+        0.9984,
+        1.0
+      ],
+      "graph_uncertainty": 0.0026
+    },
+    {
+      "ddg_kcal": 2.0,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.9464,
+      "alpha_std": 0.121,
+      "nominal_rel_growth": 0.9996,
+      "mean_rel_growth": 0.9971,
+      "std_rel_growth": 0.0072,
+      "ci95_rel_growth": [
+        0.9768,
+        1.0
+      ],
+      "graph_uncertainty": 0.0281
+    },
+    {
+      "ddg_kcal": 4.0,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.708,
+      "alpha_std": 0.3073,
+      "nominal_rel_growth": 0.9917,
+      "mean_rel_growth": 0.9407,
+      "std_rel_growth": 0.1671,
+      "ci95_rel_growth": [
+        0.2781,
+        0.9999
+      ],
+      "graph_uncertainty": 0.4006
+    },
+    {
+      "ddg_kcal": 4.5,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.6104,
+      "alpha_std": 0.3331,
+      "nominal_rel_growth": 0.9845,
+      "mean_rel_growth": 0.8954,
+      "std_rel_growth": 0.2287,
+      "ci95_rel_growth": [
+        0.1266,
+        0.9998
+      ],
+      "graph_uncertainty": 0.4777
+    },
+    {
+      "ddg_kcal": 5.0,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.5044,
+      "alpha_std": 0.3429,
+      "nominal_rel_growth": 0.9748,
+      "mean_rel_growth": 0.8341,
+      "std_rel_growth": 0.2927,
+      "ci95_rel_growth": [
+        0.0569,
+        0.9996
+      ],
+      "graph_uncertainty": 0.5393
+    },
+    {
+      "ddg_kcal": 5.5,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.3981,
+      "alpha_std": 0.3339,
+      "nominal_rel_growth": 0.9536,
+      "mean_rel_growth": 0.7576,
+      "std_rel_growth": 0.3445,
+      "ci95_rel_growth": [
+        0.0254,
+        0.999
+      ],
+      "graph_uncertainty": 0.5795
+    },
+    {
+      "ddg_kcal": 6.0,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.2986,
+      "alpha_std": 0.3057,
+      "nominal_rel_growth": 0.9343,
+      "mean_rel_growth": 0.6516,
+      "std_rel_growth": 0.3796,
+      "ci95_rel_growth": [
+        0.0113,
+        0.9978
+      ],
+      "graph_uncertainty": 0.6029
+    },
+    {
+      "ddg_kcal": 7.0,
+      "sigma_kcal": 1.5,
+      "alpha_mean": 0.1406,
+      "alpha_std": 0.211,
+      "nominal_rel_growth": 0.239,
+      "mean_rel_growth": 0.4195,
+      "std_rel_growth": 0.3968,
+      "ci95_rel_growth": [
+        0.0022,
+        0.9905
+      ],
+      "graph_uncertainty": 0.6135
+    }
+  ],
+  "multi_enzyme_sensitivity": {
+    "n_samples": 600,
+    "seed": 7,
+    "wt_objective": 0.873922,
+    "objective_mean": 0.272972,
+    "objective_std": 0.146729,
+    "objective_ci95": [
+      0.035471,
+      0.589599
+    ],
+    "entries": [
+      {
+        "parameter": "gapA (GAPD)",
+        "reactions": [
+          "GAPD"
+        ],
+        "prcc": 0.5629,
+        "squared_prcc": 0.3169,
+        "variance_fraction": 0.2814,
+        "spearman_rho": 0.434,
+        "spearman_ci95": [
+          0.3671,
+          0.4996
+        ],
+        "local_elasticity": 0.2539
+      },
+      {
+        "parameter": "nuoA (NADH16)",
+        "reactions": [
+          "NADH16"
+        ],
+        "prcc": 0.5422,
+        "squared_prcc": 0.2939,
+        "variance_fraction": 0.2611,
+        "spearman_rho": 0.3665,
+        "spearman_ci95": [
+          0.29,
+          0.4488
+        ],
+        "local_elasticity": 0.3754
+      },
+      {
+        "parameter": "atpA (ATPS4r)",
+        "reactions": [
+          "ATPS4r"
+        ],
+        "prcc": 0.5083,
+        "squared_prcc": 0.2583,
+        "variance_fraction": 0.2295,
+        "spearman_rho": 0.3516,
+        "spearman_ci95": [
+          0.2812,
+          0.4177
+        ],
+        "local_elasticity": 0.4165
+      },
+      {
+        "parameter": "pgk (PGK)",
+        "reactions": [
+          "PGK"
+        ],
+        "prcc": 0.5058,
+        "squared_prcc": 0.2558,
+        "variance_fraction": 0.2272,
+        "spearman_rho": 0.3402,
+        "spearman_ci95": [
+          0.2687,
+          0.4061
+        ],
+        "local_elasticity": 0.2539
+      },
+      {
+        "parameter": "gltA (CS)",
+        "reactions": [
+          "CS"
+        ],
+        "prcc": 0.0272,
+        "squared_prcc": 0.0007,
+        "variance_fraction": 0.0007,
+        "spearman_rho": 0.0358,
+        "spearman_ci95": [
+          -0.044,
+          0.1231
+        ],
+        "local_elasticity": 0.0
+      },
+      {
+        "parameter": "icd (ICDHyr)",
+        "reactions": [
+          "ICDHyr"
+        ],
+        "prcc": 0.0126,
+        "squared_prcc": 0.0002,
+        "variance_fraction": 0.0001,
+        "spearman_rho": 0.0026,
+        "spearman_ci95": [
+          -0.0787,
+          0.0809
+        ],
+        "local_elasticity": 0.0
+      }
+    ]
+  }
+}

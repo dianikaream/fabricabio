@@ -34,7 +34,9 @@ class BackendRegistry:
         # (level, model name) -> builder(doc, spec, nodes) -> (Feature, input node names).
         # Empty today: no model exists above the protein. A future cell/tissue/organism
         # backend registers itself here (and its name in document.SCALE_MODELS).
-        self.scale_builders: dict[tuple[str, str], Any] = {}
+        self.scale_builders: dict[tuple[str, str], Any] = {
+            ("cell", "cobra"): self._build_cell_cobra,
+        }
 
     def scale_feature(self, level: str, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any):
         """The Feature computing a scale level, for a level whose model is not "none"."""
@@ -113,3 +115,53 @@ class BackendRegistry:
         return Calibration(
             data["slope"], data["intercept"], data["model_rmse_kcal"], source=spec.calibration
         )
+
+    def _build_cell_cobra(
+        self, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any
+    ) -> tuple[Any, list[str]]:
+        """Build a Cell-scale COBRApy FBA Feature node.
+
+        spec.context may be empty (defaults to "e_coli_core"), a model name/path
+        (e.g. "e_coli_core"), or "model:target" where target is a reaction ID or
+        gene ID (e.g. "e_coli_core:CS" or "e_coli_core:b0720"). When a target is
+        given and stability nodes exist in the design, the first stability node is
+        wired as an upstream perturbation so mutations propagate to pathway flux.
+        """
+        from ..backends.metabolic_cobra import CobraMetabolicBackend
+        from ..features.metabolic import EnzymePerturbation, metabolic_feature
+
+        raw = (spec.context or "").strip()
+        if ":" in raw:
+            model_part, target_part = raw.split(":", 1)
+            model_source = model_part.strip() or "e_coli_core"
+            target = target_part.strip()
+        else:
+            model_source = raw or "e_coli_core"
+            target = ""
+
+        backend = CobraMetabolicBackend()
+        upstream_perts = []
+        input_names: list[str] = []
+        if target:
+            stab_nodes = [
+                n for n in nodes.values() if getattr(n, "kind", None) == "stability" and n.feature
+            ]
+            if stab_nodes:
+                sn = stab_nodes[0]
+                is_gene = target.startswith("b") and target[1:].isdigit()
+                pert = EnzymePerturbation(
+                    name=sn.name,
+                    reactions=() if is_gene else (target,),
+                    gene_id=target if is_gene else None,
+                    mode="stability_ddg",
+                )
+                upstream_perts.append((sn.feature, pert))
+                input_names.append(sn.name)
+
+        feat = metabolic_feature(
+            "scale/cell",
+            model_source,
+            backend,
+            upstream_perturbations=upstream_perts,
+        )
+        return feat, input_names

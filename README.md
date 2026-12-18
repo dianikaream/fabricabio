@@ -16,7 +16,7 @@ Done items are checked and ~~crossed out~~. Open items stay unchecked; *partial*
 | 0. Environment and scaffolding | Done |
 | 1. Single-enzyme pipeline (headless) | Mostly done: remote GPU structure backend and production-length validation still open |
 | 2. Adaptive fidelity controller | In progress: signals, surrogate, adaptive Run and a first calibration check on real GB1 MD done (12 structures, 24 runs); thresholds still the placeholders; ML-potential tier added as an optional fidelity (MACE-OFF23, runs on GB1 in about 1.3 s per energy + forces on a CPU) but its score does not yet help the loop; ranking-signal diagnosis done, no signal ranks structures by error and no surrogate variant beats the mean-profile baseline on this set |
-| 3. Pathway and cell level | Not started |
+| 3. Pathway and cell level | Done (first slice): COBRApy FBA/pFBA/FVA node, two-state Boltzmann enzyme ddG -> flux Monte Carlo uncertainty propagation, PRCC/elasticity sensitivity analysis, Cell-scale registry hook (`model="cobra"`), and validation on `e_coli_core` against Price et al. (2018) Keio M9-glucose RB-TnSeq fitness (110 measured genes, Spearman rho +0.54; see `validation/m3_metabolic.md`) |
 | 4. CAD-style interface | In progress: local web workspace first slice |
 | 5. Scale-up and hardening | Not started |
 | 6. Case study: RA resistance in APL | Not started |
@@ -92,11 +92,11 @@ Done items are checked and ~~crossed out~~. Open items stay unchecked; *partial*
 
 ### Milestone 3: Pathway and cell level
 
-- [ ] Add a metabolic-network node (flux balance analysis, e.g. COBRApy)
-- [ ] Propagate enzyme-level uncertainty into flux predictions
-- [ ] Import a small published model (a minimal organism or simple pathway) as a test case
-- [ ] Sensitivity analysis: which molecular parameters most affect pathway outcomes?
-- [ ] Compare predictions against published experimental data
+- [x] ~~Add a metabolic-network node (flux balance analysis, e.g. COBRApy)~~ (`backends/metabolic_base.py`, `backends/metabolic_cobra.py`, `features/metabolic.py`, optional `[metabolic]` extra, and Cell-scale `"cobra"` hook)
+- [x] ~~Propagate enzyme-level uncertainty into flux predictions~~ (two-state Boltzmann folding `ddG +/- sigma` or direct enzyme activity -> seeded Monte Carlo FBA/pFBA flux distributions, 95% credible intervals, and `UncertaintySignal` entries)
+- [x] ~~Import a small published model (a minimal organism or simple pathway) as a test case~~ (`e_coli_core`, Orth et al. *EcoSal Plus* 2010: 95 reactions, 72 metabolites, 137 genes, loaded offline; end-to-end example in `scripts/run_m3_pathway.py`)
+- [x] ~~Sensitivity analysis: which molecular parameters most affect pathway outcomes?~~ (Spearman rank correlation with 95% bootstrap CI, PRCC, variance share, and local flux elasticity)
+- [x] ~~Compare predictions against published experimental data~~ (validated against Price et al. 2018 *Nature* / Wetmore et al. 2015 *mBio* *E. coli* BW25113 Keio RB-TnSeq M9+D-Glucose fitness in `data/benchmark/ecoli_core_keio_m9_glucose.csv` and `validation/m3_metabolic.md`: Spearman rho +0.540 on 110 measured genes, with honest analysis of `nuoA-N`/isozyme/regulation misses and 26 unmeasured LB-essential genes)
 
 **Done when:** a mutation's effect propagates from molecule to pathway with an honest error bar.
 

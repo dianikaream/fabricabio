@@ -8,6 +8,9 @@ version = "0.0.1"
 description = "CAD-style, AI-adaptive multiscale simulation for genetic engineering design"
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+metabolic = ["cobra>=0.29"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

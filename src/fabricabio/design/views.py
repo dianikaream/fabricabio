@@ -17,6 +17,7 @@ from ..backends.fake import FakeStructureBackend
 from ..backends.folder import sequence_key
 from ..engine import Result
 from ..features.md import MDData
+from ..features.metabolic import MetabolicData
 from ..features.sequence import SequenceData, parse_mutation
 from ..features.stability import StabilityData
 from ..features.structure import StructureData
@@ -56,6 +57,12 @@ def summarize(kind: str, result: Result) -> dict[str, Any]:
     elif isinstance(v, StabilityData):
         unit = "kcal/mol" if v.calibrated else "raw units"
         out["summary"] = f"ddG {v.ddg_kcal:+.2f} +/- {v.sigma_kcal:.2f} {unit}"
+    elif isinstance(v, MetabolicData):
+        pct = 100.0 * v.relative_objective_mean
+        out["summary"] = (
+            f"{v.model_id} {v.objective_reaction} "
+            f"{v.objective_mean:.3f} +/- {v.objective_std:.3f} ({pct:.0f}% WT)"
+        )
     else:
         out["summary"] = type(v).__name__
     return out
