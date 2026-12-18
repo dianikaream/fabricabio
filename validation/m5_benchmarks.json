@@ -1,0 +1,263 @@
+{
+  "schema": "fabricabio.benchmarks/1",
+  "mode": "full",
+  "mode_settings": {
+    "dag_repeats": 5,
+    "genome_repeats": 3,
+    "mc_samples": 200,
+    "run_md": true,
+    "cg_equilibration_ps": 10.0,
+    "cg_production_ps": 100.0,
+    "md_equilibration_ps": 0.2,
+    "md_production_ps": 2.0,
+    "threads": 4
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "machine": "x86_64",
+    "logical_cpus": 8,
+    "ram_gib": 15.63,
+    "gpu_platform_available": false,
+    "os": "Linux-6.12.115+-x86_64-with-glibc2.41",
+    "python": "3.11.18",
+    "packages": {
+      "fabricabio": "0.0.1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "openmm": "8.6.1",
+      "pdbfixer": "1.12.0",
+      "biopython": "1.89",
+      "cobra": "0.32.1",
+      "sbol3": "1.2.0.post0",
+      "torch": null,
+      "mace-torch": null
+    },
+    "git": {
+      "sha": "b832a75b73955c0c867a684d2a5acebf4a511011",
+      "branch": "milestone-5-hardening",
+      "tracked_changes_uncommitted": false
+    },
+    "load_average_start": [
+      0.54,
+      0.43,
+      0.4
+    ],
+    "timestamp_utc": "2026-12-18T19:01:41+00:00"
+  },
+  "stages": {
+    "dag_cache": {
+      "status": "ok",
+      "stage_wall_seconds": 2.321,
+      "peak_rss_mib": 58.6,
+      "tracemalloc_peak_mib": 16.85,
+      "result": {
+        "design": "designs/gb1_demo.json",
+        "note": "The demo design uses fake mutant/MD/stability backends, so this measures graph, serialization and cache overhead, not physics.",
+        "repeats": 5,
+        "nodes_with_feature": 11,
+        "nodes_computed_cold": 11,
+        "nodes_reused_from_disk": 11,
+        "cold_seconds": {
+          "median": 0.36502,
+          "runs": [
+            0.39674,
+            0.36637,
+            0.36412,
+            0.36105,
+            0.36502
+          ]
+        },
+        "warm_disk_seconds": {
+          "median": 0.00788,
+          "runs": [
+            0.00791,
+            0.01393,
+            0.00736,
+            0.00756,
+            0.00788
+          ]
+        },
+        "memory_hit_seconds": {
+          "median": 9e-05,
+          "runs": [
+            9e-05,
+            9e-05,
+            9e-05,
+            9e-05,
+            8e-05
+          ]
+        }
+      },
+      "subprocess_wall_seconds": 2.416
+    },
+    "genome_io": {
+      "status": "ok",
+      "stage_wall_seconds": 11.5288,
+      "peak_rss_mib": 201.6,
+      "tracemalloc_peak_mib": 79.83,
+      "result": {
+        "genome": "design.views.demo_multi_genome (synthetic DemoOrganism: chr1 + pExpression)",
+        "contigs": [
+          "chr1",
+          "pExpression"
+        ],
+        "total_bp_before_edits": 1297,
+        "edits": [
+          {
+            "op": "replace_feature",
+            "contig_id": "chr1",
+            "feature": "T7_promoter",
+            "sequence": "TTTACACTTTATGCTTCCGGCTCGTATAATGTGTGG",
+            "name": "lacUV5_promoter"
+          },
+          {
+            "op": "mutate_codon",
+            "contig_id": "chr1",
+            "feature": "demo_cds",
+            "codon": 5,
+            "sequence": "GCG"
+          },
+          {
+            "op": "substitute_bases",
+            "contig_id": "pExpression",
+            "position": 0,
+            "sequence": "GGATCC"
+          },
+          {
+            "op": "invert_region",
+            "contig_id": "pExpression",
+            "start": 0,
+            "end": 6
+          }
+        ],
+        "repeats": 3,
+        "sbol3_available": true,
+        "checks": {
+          "genbank_round_trip_equal": true,
+          "genbank_bytes": 5070,
+          "sbol3_ttl_round_trip_equal": true,
+          "sbol3_ttl_validation_errors": 0,
+          "sbol3_ttl_validation_warnings": 0,
+          "sbol3_ttl_bytes": 17158,
+          "sbol3_xml_round_trip_equal": true,
+          "sbol3_xml_validation_errors": 0,
+          "sbol3_xml_validation_warnings": 0,
+          "sbol3_xml_bytes": 25596
+        },
+        "stages": {
+          "edit batch (4 edits on 2 contigs)": 0.00453,
+          "GenBank export (multi-record)": 0.00239,
+          "GenBank import (multi-record)": 0.00391,
+          "SBOL3 ttl export": 0.65584,
+          "SBOL3 ttl parse": 0.06835,
+          "SBOL3 ttl doc.validate()": 0.57348,
+          "SBOL3 ttl import": 0.00236,
+          "SBOL3 xml export": 0.73524,
+          "SBOL3 xml parse": 0.0706,
+          "SBOL3 xml doc.validate()": 0.55908,
+          "SBOL3 xml import": 0.00226
+        },
+        "total_seconds_median_sum": 2.67804
+      },
+      "subprocess_wall_seconds": 11.852
+    },
+    "metabolic": {
+      "status": "ok",
+      "stage_wall_seconds": 9.8909,
+      "peak_rss_mib": 346.4,
+      "tracemalloc_peak_mib": 146.3,
+      "result": {
+        "model": "e_coli_core (COBRApy textbook model)",
+        "n_reactions": 95,
+        "n_genes": 137,
+        "wt_objective": 0.873922,
+        "knockouts_scanned": 136,
+        "knockouts_lethal": 7,
+        "mc_samples": 200,
+        "mc_objective_mean": 0.2939,
+        "mc_objective_std": 0.1594,
+        "mc_node_uncertainty": 0.4219,
+        "stages": {
+          "load model + inspect": 0.38096,
+          "single FBA solve (wild type)": 0.00494,
+          "single-gene knockout scan (136 genes)": 0.0511,
+          "Monte Carlo uncertainty + sensitivity (200 samples, 6 enzymes)": 2.57599
+        },
+        "total_seconds": 3.01299
+      },
+      "subprocess_wall_seconds": 10.504
+    },
+    "cg_assembly": {
+      "status": "ok",
+      "stage_wall_seconds": 7.4537,
+      "peak_rss_mib": 69.3,
+      "tracemalloc_peak_mib": 16.37,
+      "result": {
+        "threads": 4,
+        "settings": {
+          "equilibration_ps": 10.0,
+          "production_ps": 100.0,
+          "timestep_fs": 10.0,
+          "seed": 0
+        },
+        "systems": {
+          "1AY7": {
+            "residues": 185,
+            "chains": 2,
+            "membrane": false,
+            "wall_seconds": 4.682,
+            "production_wall_seconds": 4.164,
+            "ns_per_day_production": 2074.7,
+            "platform": "CPU"
+          },
+          "1AFO": {
+            "residues": 80,
+            "chains": 2,
+            "membrane": true,
+            "wall_seconds": 2.501,
+            "production_wall_seconds": 2.256,
+            "ns_per_day_production": 3830.1,
+            "platform": "CPU"
+          }
+        },
+        "stages": {
+          "1AY7 CG run (wall)": 4.682,
+          "1AFO CG run (wall)": 2.501
+        }
+      },
+      "subprocess_wall_seconds": 7.557
+    },
+    "all_atom_md": {
+      "status": "ok",
+      "stage_wall_seconds": 109.7217,
+      "peak_rss_mib": 117.4,
+      "tracemalloc_peak_mib": 31.75,
+      "result": {
+        "all_atom": {
+          "pdb_id": "1PGB",
+          "residues": 56,
+          "force_field": "amber14/GBn2 implicit",
+          "threads": 4,
+          "equilibration_ps": 0.2,
+          "production_ps": 2.0,
+          "wall_seconds": 104.55,
+          "production_wall_seconds": 104.55,
+          "ns_per_day_production": 1.653,
+          "platform": "CPU"
+        },
+        "surrogate": {
+          "workload": "synthetic timing workload (616 training rows x 6 features, 56 prediction rows), default SurrogateModel (8 boosted members); timing only, no accuracy claim",
+          "fit_seconds": 4.1335,
+          "predict_seconds_mean_of_10": 0.07035
+        },
+        "stages": {
+          "1PGB all-atom MD (wall)": 104.55,
+          "surrogate fit": 4.1335,
+          "surrogate predict (56 rows)": 0.07035
+        }
+      },
+      "subprocess_wall_seconds": 109.906
+    }
+  },
+  "suite_wall_seconds": 142.236
+}
