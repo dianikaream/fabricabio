@@ -153,7 +153,7 @@ svg.spark{width:100%;height:46px}
 @media (max-width:980px){.org-layout{grid-template-columns:1fr}}
 .org-stage-col,.org-ctrl-col{display:flex;flex-direction:column;gap:8px;min-width:0}
 .org-canvas-wrap{background:#0f1419;border:1px solid var(--border);border-radius:7px;overflow:hidden;display:flex;flex-direction:column}
-#orgCanvas{width:100%;height:340px;display:block;cursor:grab}
+#orgCanvas{width:100%;height:100%;display:block;cursor:grab}
 #orgCanvas:active{cursor:grabbing}
 .org-cam-bar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-top:1px solid var(--border);background:var(--hdr);flex-wrap:wrap}
 .org-env-toggle{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text);cursor:pointer;user-select:none}
@@ -180,3 +180,27 @@ svg.spark{width:100%;height:46px}
 .org-metric-ci{font-size:10px;color:var(--dim)}
 .org-signals-bar{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
 .org-sig-chip{font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--border2);color:var(--muted);font-family:var(--mono)}
+
+.org-canvas-stack{position:relative;width:100%;height:370px;background:#0a0f16;overflow:hidden}
+.org-canvas-stack canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#orgHudCanvas{pointer-events:none}
+.org-lifespan-card{background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:9px 11px;display:flex;flex-direction:column;gap:7px}
+.org-ls-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.org-ls-select{flex:1;min-width:150px;font-size:11px;padding:3px 6px}
+.org-ls-player{display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid var(--border)}
+.org-ls-playbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.org-ls-time{font-family:var(--mono);font-size:11.5px;color:var(--text);font-weight:600}
+#orgLifespanSlider{width:100%;accent-color:var(--accent);padding:0;border:none;background:transparent}
+.org-ls-comp-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--panel);border:1px solid var(--border)}
+.org-ls-seg-muscle{background:#52a8ff}
+.org-ls-seg-adipose{background:#e5b24c}
+.org-ls-seg-bone{background:#cfd8e3}
+.org-ls-seg-viscera{background:#d46fb8}
+.org-ls-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-family:var(--mono);font-size:10.5px}
+.org-ls-stat{background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:4px 6px}
+.org-ls-stat-k{font-family:var(--sans);font-size:9.5px;color:var(--muted)}
+.org-ls-stat-v{font-size:11px;font-weight:600;color:var(--text)}
+.org-ls-milestones{display:flex;flex-wrap:wrap;gap:4px}
+.org-ms-pill{font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid var(--border);color:var(--dim);background:var(--panel)}
+.org-ms-pill.reached{border-color:var(--accent);color:var(--text);background:var(--accent-dim)}
+.org-ls-saved{font-family:var(--mono);font-size:10px;word-break:break-all}

@@ -45,6 +45,7 @@ class Workspace:
         self.session = session
         self.path = path
         self.designs_dir = designs_dir.resolve()
+        self.lifespan_dir = (self.designs_dir.parent / "lifespan_runs").resolve()
         self.saved_revision = session.revision
         self._thread: threading.Thread | None = None
         self.jobs = JobManager(session)
@@ -243,6 +244,39 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                         return self._json(organism_meta(species=query.get("species", "mouse")))
                     except ValueError as error:
                         raise DesignError(str(error)) from None
+                if url.path == "/api/organism/lifespan/list":
+                    from .organism_api import list_organism_lifespan_runs
+
+                    return self._json({
+                        "ok": True,
+                        "save_dir": str(ws.lifespan_dir),
+                        "runs": list_organism_lifespan_runs(ws.lifespan_dir),
+                    })
+                if url.path == "/api/organism/lifespan/load":
+                    from .organism_api import load_organism_lifespan_run
+
+                    sim_id = query.get("id", "")
+                    try:
+                        return self._json({"ok": True, "result": load_organism_lifespan_run(sim_id, ws.lifespan_dir)})
+                    except (ValueError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/organism/lifespan/export_obj":
+                    from .organism_api import export_organism_lifespan_obj
+
+                    sim_id = query.get("id", "")
+                    frame_idx = int(query.get("frame", "0"))
+                    try:
+                        fname, obj_text = export_organism_lifespan_obj(sim_id, frame_idx, ws.lifespan_dir)
+                    except (ValueError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
+                    data = obj_text.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if url.path == "/api/genome":
                     return self._json(genome_view(ws.session))
                 if url.path == "/api/genome/export":
@@ -326,6 +360,23 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     try:
                         res = run_organism_query(dict(body), genome=s.doc.genome)
                         return self._json({"ok": True, "result": res})
+                    except (ValueError, TypeError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/organism/lifespan/run":
+                    try:
+                        params = dict(body)
+                        params["_save_dir"] = str(ws.lifespan_dir)
+                        job = ws.jobs.submit("lifespan", None, params)
+                        if body.get("wait", True):
+                            ws.jobs.wait(job.id)
+                        snap = ws.jobs.snapshot(job.id)
+                        if snap.get("status") == "failed":
+                            raise DesignError(snap.get("error") or "lifespan simulation failed")
+                        return self._json({
+                            "ok": True,
+                            "job": snap,
+                            "result": (snap.get("result_summary") or {}).get("lifespan"),
+                        })
                     except (ValueError, TypeError) as error:
                         raise DesignError(str(error)) from None
                 if url.path == "/api/logical/run":

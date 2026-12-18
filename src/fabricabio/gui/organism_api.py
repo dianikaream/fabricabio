@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
+from ..engine.control import RunControl
 from ..features.genome import GenomeData, MultiGenomeData
 from ..features.organism import (
     DEFAULT_AGE_MONTHS,
@@ -21,6 +24,14 @@ from ..features.organism import (
     build_organism_signals,
     compute_mouse_morphology,
 )
+from ..features.organism_lifespan import (
+    export_lifespan_frame_obj,
+    list_lifespan_simulations,
+    load_lifespan_simulation,
+    save_lifespan_simulation,
+    simulate_organism_lifespan,
+)
+from ..features.organism_mesh import build_organism_mesh
 from ..features.organism_rabbit import (
     RABBIT_DEFAULT_AGE_MONTHS,
     RABBIT_DEFAULT_MC_SAMPLES,
@@ -146,6 +157,8 @@ def run_organism_query(
     if genotype is not None and not isinstance(genotype, dict):
         raise ValueError("genotype must be an object mapping locus symbol to allele")
     use_session_genome = bool(params.get("use_session_genome", False))
+    include_mesh = bool(params.get("include_mesh", True))
+    mesh_detail = str(params.get("mesh_detail", "high"))
 
     if sp == "rabbit":
         sex = str(params.get("sex", "female"))
@@ -166,6 +179,9 @@ def run_organism_query(
         signals = build_rabbit_organism_signals(data, source="scale/organism")
         payload = data.to_dict()
         payload["uncertainty_signals"] = [s.to_dict() for s in signals]
+        if include_mesh:
+            payload["mesh_mean"] = build_organism_mesh(data.geometry_mean, detail=mesh_detail).to_dict()
+            payload["mesh_plus_1sigma"] = build_organism_mesh(data.geometry_plus_1sigma, detail="medium").to_dict()
         return payload
 
     sex = str(params.get("sex", "male"))
@@ -187,4 +203,80 @@ def run_organism_query(
     payload = data.to_dict()
     payload["species_id"] = "mouse"
     payload["uncertainty_signals"] = [s.to_dict() for s in signals]
+    if include_mesh:
+        payload["mesh_mean"] = build_organism_mesh(data.geometry_mean, detail=mesh_detail).to_dict()
+        payload["mesh_plus_1sigma"] = build_organism_mesh(data.geometry_plus_1sigma, detail="medium").to_dict()
     return payload
+
+
+def _safe_sim_path(save_dir: Path, sim_id: str) -> Path:
+    """Resolve a saved lifespan simulation path safely inside save_dir."""
+    clean = Path(str(sim_id or "")).name
+    if not clean or "/" in clean or "\\" in clean or ".." in clean:
+        raise ValueError(f"Invalid lifespan simulation id: {sim_id!r}")
+    if not clean.endswith(".lifespan.json.gz"):
+        clean = f"{clean}.lifespan.json.gz"
+    candidate = (save_dir.resolve() / clean).resolve()
+    if save_dir.resolve() not in candidate.parents:
+        raise ValueError(f"Simulation path outside lifespan directory: {sim_id!r}")
+    return candidate
+
+
+def run_organism_lifespan_query(
+    params: dict[str, Any],
+    *,
+    save_dir: Path,
+    genome: MultiGenomeData | GenomeData | None = None,
+    control: RunControl | None = None,
+    progress_cb: Callable[[float, str, str], None] | None = None,
+) -> dict[str, Any]:
+    """Run a birth-to-death organism lifespan simulation and save it to disk."""
+    sp = str(params.get("species", "mouse")).strip().lower()
+    if sp not in SUPPORTED_SPECIES:
+        raise ValueError(f"Unsupported organism species {sp!r}; choose from {SUPPORTED_SPECIES}")
+
+    genotype = params.get("genotype")
+    if genotype is not None and not isinstance(genotype, dict):
+        raise ValueError("genotype must be an object mapping locus symbol to allele")
+    use_session_genome = bool(params.get("use_session_genome", False))
+
+    res = simulate_organism_lifespan(
+        species=sp,
+        sex=params.get("sex"),
+        environment=params.get("environment"),
+        genotype=genotype,
+        genome=genome if use_session_genome else None,
+        n_steps=int(params.get("n_steps", 48)),
+        n_mc_samples=int(params.get("n_mc_samples", 60)),
+        seed=int(params.get("seed", DEFAULT_SEED)),
+        keyframe_stride=int(params.get("keyframe_stride", 1)),
+        mesh_detail=str(params.get("mesh_detail", "medium")),
+        control=control,
+        progress_cb=progress_cb,
+    )
+    saved_path = save_lifespan_simulation(res, save_dir)
+    out = res.to_dict()
+    out["saved_path"] = str(saved_path)
+    out["file_size_bytes"] = saved_path.stat().st_size
+    return out
+
+
+def list_organism_lifespan_runs(save_dir: Path) -> list[dict[str, Any]]:
+    return list_lifespan_simulations(save_dir)
+
+
+def load_organism_lifespan_run(sim_id: str, save_dir: Path) -> dict[str, Any]:
+    p = _safe_sim_path(save_dir, sim_id)
+    res = load_lifespan_simulation(p)
+    out = res.to_dict()
+    out["saved_path"] = str(p)
+    out["file_size_bytes"] = p.stat().st_size
+    return out
+
+
+def export_organism_lifespan_obj(sim_id: str, frame_index: int, save_dir: Path) -> tuple[str, str]:
+    p = _safe_sim_path(save_dir, sim_id)
+    res = load_lifespan_simulation(p)
+    obj_text = export_lifespan_frame_obj(res, frame_index)
+    filename = f"{res.id}_frame{int(frame_index)}.obj"
+    return filename, obj_text

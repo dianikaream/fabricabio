@@ -62,7 +62,10 @@
     <div class="org-layout">
       <div class="org-stage-col">
         <div class="org-canvas-wrap">
-          <canvas id="orgCanvas" width="640" height="390"></canvas>
+          <div class="org-canvas-stack">
+            <canvas id="orgCanvas" width="640" height="400"></canvas>
+            <canvas id="orgHudCanvas" width="640" height="400"></canvas>
+          </div>
           <div class="org-cam-bar">
             <button class="btn small" id="orgCam34" title="3/4 perspective view">3/4</button>
             <button class="btn small" id="orgCamSide" title="Lateral profile (shows kyphosis &amp; length)">Side</button>
@@ -79,6 +82,31 @@
         <div class="org-chart-card">
           <div class="org-card-h" id="orgChartTitle">Body Mass Growth &amp; Aging Trajectory (0.5–30 mo, shaded ±1σ band)</div>
           <div id="orgGrowthChart" class="org-growth-chart"></div>
+        </div>
+        <div class="org-lifespan-card" id="orgLifespanCard">
+          <div class="org-card-h">
+            <span>Birth → Death Ontogeny &amp; Aging Simulation</span>
+            <span class="chip" id="orgLifespanChip" style="margin-left:auto">Idle</span>
+          </div>
+          <div class="org-ls-actions">
+            <button class="btn primary small" id="orgLifespanRunBtn" title="Simulate compartmental ontogeny from birth (day 0) to natural death and save archive to disk">Simulate Birth → Death &amp; Save</button>
+            <select id="orgLifespanSavedSelect" class="org-ls-select" aria-label="Saved lifespan simulations">
+              <option value="">Load saved run…</option>
+            </select>
+            <button class="btn small" id="orgLifespanObjBtn" title="Export current 3D frame as Wavefront .obj" disabled>Export .obj</button>
+          </div>
+          <div id="orgLifespanPlayer" class="org-ls-player" hidden>
+            <div class="org-ls-playbar">
+              <button class="btn small" id="orgLifespanPlayBtn">▶ Play</button>
+              <button class="btn small" id="orgLifespanExitBtn" title="Return to static age slider">Static</button>
+              <span class="org-ls-time" id="orgLifespanTime">Day 0 (0.0 mo) · Birth (Neonate)</span>
+            </div>
+            <input type="range" id="orgLifespanSlider" min="0" max="47" step="1" value="0" />
+            <div class="org-ls-comp-bar" id="orgLifespanCompBar"></div>
+            <div class="org-ls-stats" id="orgLifespanStats"></div>
+            <div class="org-ls-milestones" id="orgLifespanMilestones"></div>
+            <div class="org-ls-saved muted small" id="orgLifespanSavedInfo"></div>
+          </div>
         </div>
       </div>
 

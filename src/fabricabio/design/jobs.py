@@ -40,7 +40,7 @@ from .document import DesignError
 
 JOB_STATUSES = ("queued", "running", "completed", "canceled", "failed")
 ACTIVE = ("queued", "running")
-JOB_KINDS = ("run", "adaptive", "refine", "logical")
+JOB_KINDS = ("run", "adaptive", "refine", "logical", "lifespan")
 HISTORY_LIMIT = 100
 
 
@@ -115,6 +115,25 @@ class LocalJobBackend:
             if control.cancelled:
                 raise RunCancelled("logical run cancelled")
             return {"logical": res}
+        if job.kind == "lifespan":
+            from pathlib import Path
+            from ..gui.organism_api import run_organism_lifespan_query
+
+            save_dir = Path(job.params.get("_save_dir") or (s.registry.root / "lifespan_runs"))
+            def _prog(frac: float, stage: str, msg: str) -> None:
+                job.progress = max(0.0, min(1.0, float(frac)))
+                job.stage = stage
+                job.message = msg
+            res = run_organism_lifespan_query(
+                dict(job.params),
+                save_dir=save_dir,
+                genome=s.doc.genome,
+                control=control,
+                progress_cb=_prog,
+            )
+            if control.cancelled:
+                raise RunCancelled("lifespan run cancelled")
+            return {"lifespan": res}
         if job.kind == "adaptive":
             policy = job.params.get("_policy")
             options = {k: v for k, v in job.params.items() if k != "_policy"}
@@ -222,6 +241,8 @@ class JobManager:
             return "adaptive run"
         if job.kind == "refine":
             return "refine " + ", ".join(job.target)
+        if job.kind == "lifespan":
+            return f"lifespan ({job.params.get('species', 'mouse')})"
         return "run " + (", ".join(job.target) if job.target else "all")
 
     def cancel(self, job_id: str) -> dict[str, Any]:

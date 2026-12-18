@@ -1035,7 +1035,7 @@ function renderAplResult(res, job) {
   $("aplResults").innerHTML = h;
 }
 
-// -- Organism Parametric 3D Panel (Mouse & Rabbit) ---------------------------
+// -- Organism Parametric 3D Panel (Mouse & Rabbit + WebGL HD + Birth->Death) -
 const ORG = {
   inited: false,
   species: "mouse",
@@ -1049,6 +1049,17 @@ const ORG = {
   lastY: 0,
   timer: null,
   genotype: {},
+  // WebGL HD renderer state
+  gl: null,
+  glProg: null,
+  glLineProg: null,
+  glChecked: false,
+  renderMode: "init",
+  // Birth->Death lifespan playback state
+  lifespan: null,
+  lifespanFrame: 0,
+  lifespanPlaying: false,
+  lifespanTimer: null,
 };
 
 function formatAlleleLabel(species, symbol, allele) {
@@ -1060,7 +1071,6 @@ function formatAlleleLabel(species, symbol, allele) {
     if (allele === "hom_lof") return "-/- (LOF)";
     return allele;
   }
-  // Rabbit locus labels
   if (symbol === "HMGA2") return allele === "wt" ? "+/+ (wt)" : "dw/+ (dwarf)";
   if (symbol === "TYR") {
     if (allele === "wt") return "C/C (wt)";
@@ -1103,15 +1113,17 @@ async function initMouseOrganism() {
   if (ORG.inited) return;
   ORG.inited = true;
   try {
-    $("orgSpecies").onchange = () => loadOrganismSpecies($("orgSpecies").value);
-    $("orgSex").onchange = () => scheduleOrganismRun(true);
-    $("orgEnv").onchange = () => scheduleOrganismRun(true);
+    $("orgSpecies").onchange = () => { stopLifespanPlayback(true); loadOrganismSpecies($("orgSpecies").value); };
+    $("orgSex").onchange = () => { stopLifespanPlayback(true); scheduleOrganismRun(true); };
+    $("orgEnv").onchange = () => { stopLifespanPlayback(true); scheduleOrganismRun(true); };
     $("orgAgeSlider").oninput = () => {
+      stopLifespanPlayback(true);
       $("orgAgeVal").textContent = Number($("orgAgeSlider").value).toFixed(1) + " mo";
       scheduleOrganismRun();
     };
     $("orgResetWt").onclick = () => {
       if (!ORG.meta) return;
+      stopLifespanPlayback(true);
       ORG.meta.loci.forEach((loc) => { ORG.genotype[loc.symbol] = loc.default; });
       $("orgLociGrid").querySelectorAll("select").forEach((sel) => {
         const loc = ORG.meta.loci.find((l) => l.symbol === sel.dataset.locus);
@@ -1126,8 +1138,33 @@ async function initMouseOrganism() {
     $("orgCamSide").onclick = () => { ORG.yaw = 0.0; ORG.pitch = 0.06; ORG.zoom = 1.0; drawOrganism3D(); };
     $("orgCamTop").onclick = () => { ORG.yaw = 0.0; ORG.pitch = 1.42; ORG.zoom = 1.0; drawOrganism3D(); };
 
+    // Birth->Death lifespan controls
+    if ($("orgLifespanRunBtn")) $("orgLifespanRunBtn").onclick = runOrganismLifespan;
+    if ($("orgLifespanSavedSelect")) {
+      $("orgLifespanSavedSelect").onchange = () => {
+        const id = $("orgLifespanSavedSelect").value;
+        if (id) loadSavedLifespan(id);
+      };
+    }
+    if ($("orgLifespanPlayBtn")) $("orgLifespanPlayBtn").onclick = toggleLifespanPlay;
+    if ($("orgLifespanExitBtn")) $("orgLifespanExitBtn").onclick = () => stopLifespanPlayback(true);
+    if ($("orgLifespanSlider")) {
+      $("orgLifespanSlider").oninput = () => {
+        ORG.lifespanFrame = Number($("orgLifespanSlider").value);
+        renderLifespanFrame();
+      };
+    }
+    if ($("orgLifespanObjBtn")) {
+      $("orgLifespanObjBtn").onclick = () => {
+        if (!ORG.lifespan) return;
+        const url = "/api/organism/lifespan/export_obj?id=" + encodeURIComponent(ORG.lifespan.id) + "&frame=" + ORG.lifespanFrame;
+        window.open(url, "_blank");
+      };
+    }
+
     bindOrgCanvasEvents();
     await loadOrganismSpecies($("orgSpecies") ? $("orgSpecies").value : "mouse");
+    await refreshLifespanSavedList();
   } catch (e) {
     ORG.inited = false;
     const el = $("orgMetaInfo");
@@ -1145,7 +1182,7 @@ async function loadOrganismSpecies(species) {
   if (titleEl) {
     titleEl.innerHTML = "<i>" + esc(meta.species) + "</i> (" + esc(meta.strain) + ")";
   }
-  $("orgMetaInfo").textContent = "· " + meta.loci.length + (sp === "rabbit" ? " rabbit loci/traits" : " MGI loci") + " · Monte Carlo uncertainty";
+  $("orgMetaInfo").textContent = "· " + meta.loci.length + (sp === "rabbit" ? " rabbit loci/traits" : " MGI loci") + " · HD 3D Mesh";
   $("orgScopeBanner").innerHTML = "<b>Model scope &amp; provenance:</b> " + esc(meta.scope_caveat);
   const chartTitle = $("orgChartTitle");
   if (chartTitle) {
@@ -1158,21 +1195,18 @@ async function loadOrganismSpecies(species) {
     lociTitle.textContent = sp === "rabbit" ? "Rabbit Genetic Loci & Ear Carriage" : "MGI / JAX Trait Loci";
   }
 
-  // Sex options
   const sexSel = $("orgSex");
   sexSel.innerHTML = meta.sexes.map((s) =>
     '<option value="' + esc(s) + '"' + (s === meta.default_sex ? " selected" : "") + ">" +
     esc(s.charAt(0).toUpperCase() + s.slice(1)) + "</option>"
   ).join("");
 
-  // Environment options
   const envSel = $("orgEnv");
   envSel.innerHTML = meta.environments.map((env) =>
     '<option value="' + esc(env.id) + '"' + (env.id === meta.default_environment ? " selected" : "") + ">" +
     esc(env.label) + "</option>"
   ).join("");
 
-  // Age range & presets
   const slider = $("orgAgeSlider");
   slider.min = String(meta.age_range.min);
   slider.max = String(meta.age_range.max);
@@ -1189,6 +1223,7 @@ async function loadOrganismSpecies(species) {
     }).join("");
     presetsEl.querySelectorAll("[data-org-age]").forEach((btn) => {
       btn.onclick = () => {
+        stopLifespanPlayback(true);
         const a = Number(btn.dataset.orgAge);
         slider.value = String(a);
         $("orgAgeVal").textContent = a.toFixed(1) + " mo";
@@ -1197,7 +1232,6 @@ async function loadOrganismSpecies(species) {
     });
   }
 
-  // Loci controls
   const grid = $("orgLociGrid");
   ORG.genotype = {};
   grid.innerHTML = meta.loci.map((loc) => {
@@ -1215,6 +1249,7 @@ async function loadOrganismSpecies(species) {
 
   grid.querySelectorAll("select").forEach((sel) => {
     sel.onchange = () => {
+      stopLifespanPlayback(true);
       const sym = sel.dataset.locus;
       ORG.genotype[sym] = sel.value;
       const loc = ORG.meta.loci.find((l) => l.symbol === sym);
@@ -1279,36 +1314,12 @@ function renderOrganismResult(res) {
   const m = res.measurements;
   const rows = isRabbit
     ? [
-        [
-          "Body Mass",
-          (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg",
-          "90% CI: " + (m.body_mass_g.p05 / 1000).toFixed(2) + "–" + (m.body_mass_g.p95 / 1000).toFixed(2) + " kg",
-        ],
-        [
-          "Body Length",
-          m.body_length_mm.mean.toFixed(1) + " ± " + m.body_length_mm.std.toFixed(1) + " mm",
-          "Nose-to-rump · Hindlimb: " + m.hindlimb_length_mm.mean.toFixed(0) + " mm",
-        ],
-        [
-          "Ear Length & Lop",
-          m.ear_length_mm.mean.toFixed(1) + " ± " + m.ear_length_mm.std.toFixed(1) + " mm",
-          "Carriage angle: " + m.ear_lop_angle_deg.mean.toFixed(0) + "°",
-        ],
-        [
-          "Trunk Girth",
-          m.trunk_girth_mm.mean.toFixed(1) + " ± " + m.trunk_girth_mm.std.toFixed(1) + " mm",
-          "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%",
-        ],
-        [
-          "Lean Mass",
-          (m.lean_mass_g.mean / 1000).toFixed(2) + " ± " + (m.lean_mass_g.std / 1000).toFixed(2) + " kg",
-          "Fat-free mass · Tail: " + m.tail_length_mm.mean.toFixed(0) + " mm",
-        ],
-        [
-          "Kyphosis / Fur",
-          m.kyphosis_index.mean.toFixed(3) + " / " + m.fur_length_mm.mean.toFixed(1) + " mm",
-          "Spine curvature / pelage",
-        ],
+        ["Body Mass", (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg", "90% CI: " + (m.body_mass_g.p05 / 1000).toFixed(2) + "–" + (m.body_mass_g.p95 / 1000).toFixed(2) + " kg"],
+        ["Body Length", m.body_length_mm.mean.toFixed(1) + " ± " + m.body_length_mm.std.toFixed(1) + " mm", "Nose-to-rump · Hindlimb: " + m.hindlimb_length_mm.mean.toFixed(0) + " mm"],
+        ["Ear Length & Lop", m.ear_length_mm.mean.toFixed(1) + " ± " + m.ear_length_mm.std.toFixed(1) + " mm", "Carriage angle: " + m.ear_lop_angle_deg.mean.toFixed(0) + "°"],
+        ["Trunk Girth", m.trunk_girth_mm.mean.toFixed(1) + " ± " + m.trunk_girth_mm.std.toFixed(1) + " mm", "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%"],
+        ["Lean Mass", (m.lean_mass_g.mean / 1000).toFixed(2) + " ± " + (m.lean_mass_g.std / 1000).toFixed(2) + " kg", "Fat-free mass · Tail: " + m.tail_length_mm.mean.toFixed(0) + " mm"],
+        ["Kyphosis / Fur", m.kyphosis_index.mean.toFixed(3) + " / " + m.fur_length_mm.mean.toFixed(1) + " mm", "Spine curvature / pelage"],
       ]
     : [
         ["Body Mass", m.body_mass_g.mean.toFixed(1) + " ± " + m.body_mass_g.std.toFixed(1) + " g", "90% CI: " + m.body_mass_g.p05.toFixed(1) + "–" + m.body_mass_g.p95.toFixed(1) + " g"],
@@ -1343,7 +1354,7 @@ function drawGrowthChart(curve, curAge, curMassG, isRabbit) {
     isRabbit ? 5.2 : 45,
     ...curve.map((p) => (p.mass_mean_g + p.mass_std_g) * scaleMass * 1.12)
   );
-  const xOf = (a) => pl + (a / maxAge) * (W - pl - pr);
+  const xOf = (a) => pl + (Math.min(a, maxAge) / maxAge) * (W - pl - pr);
   const yOf = (mv) => H - pb - (mv / maxMass) * (H - pt - pb);
 
   const upper = curve.map((p) => xOf(p.age_months).toFixed(1) + "," + yOf((p.mass_mean_g + p.mass_std_g) * scaleMass).toFixed(1));
@@ -1373,282 +1384,659 @@ function drawGrowthChart(curve, curAge, curMassG, isRabbit) {
   $("orgGrowthChart").innerHTML = svg;
 }
 
+// -- Birth -> Death Lifespan Simulation & Playback ---------------------------
+
+async function refreshLifespanSavedList() {
+  const sel = $("orgLifespanSavedSelect");
+  if (!sel) return;
+  try {
+    const r = await api("/api/organism/lifespan/list");
+    const runs = r.runs || [];
+    const cur = ORG.lifespan ? ORG.lifespan.id : "";
+    sel.innerHTML = '<option value="">Load saved run (' + runs.length + ')…</option>' +
+      runs.map((run) => {
+        const lbl = run.species_id.toUpperCase() + " " + run.sex + " · " +
+          run.simulated_lifespan_months.toFixed(1) + "mo (" + (run.file_size_bytes / 1024).toFixed(0) + " KB) · " + run.id.slice(-6);
+        return '<option value="' + esc(run.id) + '"' + (run.id === cur ? " selected" : "") + ">" + esc(lbl) + "</option>";
+      }).join("");
+  } catch (_e) {
+    // Non-fatal if list endpoint not yet populated
+  }
+}
+
+async function runOrganismLifespan() {
+  const btn = $("orgLifespanRunBtn");
+  const chip = $("orgLifespanChip");
+  if (!btn) return;
+  stopLifespanPlayback(false);
+  btn.disabled = true;
+  btn.textContent = "Simulating Birth → Death…";
+  if (chip) { chip.textContent = "Simulating…"; chip.className = "chip"; }
+  try {
+    const payload = {
+      species: ORG.species,
+      sex: $("orgSex").value,
+      environment: $("orgEnv").value,
+      genotype: { ...ORG.genotype },
+      n_steps: 48,
+      n_mc_samples: 60,
+      wait: true,
+    };
+    const r = await api("/api/organism/lifespan/run", payload);
+    if (!r.result) throw new Error("No lifespan result returned");
+    enterLifespanPlayback(r.result);
+    await refreshLifespanSavedList();
+    toast("Saved birth-to-death lifespan (" + r.result.simulated_lifespan_months.toFixed(1) + " mo)", true);
+  } catch (e) {
+    if (chip) chip.textContent = "Error";
+    toast("Lifespan simulation failed: " + e.message, false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simulate Birth → Death & Save";
+  }
+}
+
+async function loadSavedLifespan(simId) {
+  const chip = $("orgLifespanChip");
+  if (chip) chip.textContent = "Loading…";
+  try {
+    const r = await api("/api/organism/lifespan/load?id=" + encodeURIComponent(simId));
+    if (!r.result) throw new Error("Empty simulation archive");
+    enterLifespanPlayback(r.result);
+  } catch (e) {
+    if (chip) chip.textContent = "Load failed";
+    toast("Failed to load lifespan: " + e.message, false);
+  }
+}
+
+function enterLifespanPlayback(sim) {
+  stopLifespanPlayback(false);
+  ORG.lifespan = sim;
+  ORG.lifespanFrame = 0;
+  const slider = $("orgLifespanSlider");
+  if (slider) {
+    slider.min = "0";
+    slider.max = String(Math.max(0, (sim.frames || []).length - 1));
+    slider.value = "0";
+  }
+  if ($("orgLifespanPlayer")) $("orgLifespanPlayer").hidden = false;
+  if ($("orgLifespanObjBtn")) $("orgLifespanObjBtn").disabled = false;
+  const chip = $("orgLifespanChip");
+  if (chip) {
+    chip.textContent = "Saved · " + sim.n_steps + " frames · " + sim.simulated_lifespan_months.toFixed(1) + " mo";
+    chip.className = "chip modeled";
+  }
+  if ($("orgLifespanSavedInfo")) {
+    const kb = sim.file_size_bytes ? " (" + (sim.file_size_bytes / 1024).toFixed(1) + " KB)" : "";
+    $("orgLifespanSavedInfo").textContent = "Archive: " + (sim.saved_path || sim.id + ".lifespan.json.gz") + kb +
+      " · Median: " + sim.median_lifespan_months.toFixed(1) + " mo · Peak: " +
+      (sim.species_id === "rabbit" ? (sim.peak_mass_g / 1000).toFixed(2) + " kg" : sim.peak_mass_g.toFixed(1) + " g");
+  }
+  renderLifespanFrame();
+}
+
+function toggleLifespanPlay() {
+  if (!ORG.lifespan) return;
+  if (ORG.lifespanPlaying) {
+    ORG.lifespanPlaying = false;
+    if (ORG.lifespanTimer) { clearInterval(ORG.lifespanTimer); ORG.lifespanTimer = null; }
+    if ($("orgLifespanPlayBtn")) $("orgLifespanPlayBtn").textContent = "▶ Play";
+    return;
+  }
+  ORG.lifespanPlaying = true;
+  if ($("orgLifespanPlayBtn")) $("orgLifespanPlayBtn").textContent = "⏸ Pause";
+  ORG.lifespanTimer = setInterval(() => {
+    if (!ORG.lifespan || !ORG.lifespan.frames.length) return;
+    ORG.lifespanFrame = (ORG.lifespanFrame + 1) % ORG.lifespan.frames.length;
+    if ($("orgLifespanSlider")) $("orgLifespanSlider").value = String(ORG.lifespanFrame);
+    renderLifespanFrame();
+  }, 180);
+}
+
+function stopLifespanPlayback(exitMode) {
+  ORG.lifespanPlaying = false;
+  if (ORG.lifespanTimer) { clearInterval(ORG.lifespanTimer); ORG.lifespanTimer = null; }
+  if ($("orgLifespanPlayBtn")) $("orgLifespanPlayBtn").textContent = "▶ Play";
+  if (exitMode && ORG.lifespan) {
+    ORG.lifespan = null;
+    if ($("orgLifespanPlayer")) $("orgLifespanPlayer").hidden = true;
+    if ($("orgLifespanObjBtn")) $("orgLifespanObjBtn").disabled = true;
+    if ($("orgLifespanChip")) { $("orgLifespanChip").textContent = "Idle"; $("orgLifespanChip").className = "chip"; }
+    drawOrganism3D();
+  }
+}
+
+function renderLifespanFrame() {
+  const sim = ORG.lifespan;
+  if (!sim || !sim.frames || !sim.frames.length) return;
+  const idx = Math.max(0, Math.min(sim.frames.length - 1, ORG.lifespanFrame));
+  const fr = sim.frames[idx];
+  const isRabbit = sim.species_id === "rabbit";
+  const fmtM = (g) => isRabbit ? (g >= 1000 ? (g / 1000).toFixed(2) + " kg" : g.toFixed(0) + " g") : g.toFixed(2) + " g";
+
+  if ($("orgLifespanTime")) {
+    $("orgLifespanTime").textContent =
+      "Day " + Math.round(fr.age_days) + " (" + fr.age_months.toFixed(1) + " mo) · " + fr.stage_label;
+  }
+  if ($("orgStageChip")) {
+    $("orgStageChip").textContent = "Playback · " + fr.stage_label + " · Day " + Math.round(fr.age_days);
+  }
+
+  // Stacked tissue compartment bar
+  const tot = Math.max(1e-6, fr.body_mass_g);
+  const pMus = (fr.lean_muscle_mass_g / tot) * 100;
+  const pAdi = (fr.adipose_mass_g / tot) * 100;
+  const pBon = (fr.bone_mass_g / tot) * 100;
+  const pVis = (fr.visceral_organs_mass_g / tot) * 100;
+  if ($("orgLifespanCompBar")) {
+    $("orgLifespanCompBar").innerHTML =
+      '<div class="org-ls-seg-muscle" style="width:' + pMus.toFixed(1) + '%" title="Lean muscle: ' + fmtM(fr.lean_muscle_mass_g) + ' (' + pMus.toFixed(0) + '%)"></div>' +
+      '<div class="org-ls-seg-adipose" style="width:' + pAdi.toFixed(1) + '%" title="Adipose: ' + fmtM(fr.adipose_mass_g) + ' (' + pAdi.toFixed(0) + '%)"></div>' +
+      '<div class="org-ls-seg-bone" style="width:' + pBon.toFixed(1) + '%" title="Bone: ' + fmtM(fr.bone_mass_g) + ' (' + pBon.toFixed(0) + '%)"></div>' +
+      '<div class="org-ls-seg-viscera" style="width:' + pVis.toFixed(1) + '%" title="Visceral organs: ' + fmtM(fr.visceral_organs_mass_g) + ' (' + pVis.toFixed(0) + '%)"></div>';
+  }
+  if ($("orgLifespanStats")) {
+    const stats = [
+      ["Mass / Length", fmtM(fr.body_mass_g) + " · " + fr.body_length_mm.toFixed(0) + "mm"],
+      ["Muscle / Fat", pMus.toFixed(0) + "% / " + pAdi.toFixed(0) + "%"],
+      ["Bone / Organs", pBon.toFixed(0) + "% / " + pVis.toFixed(0) + "%"],
+      ["BMR (M^0.75)", fr.bmr_watts.toFixed(3) + " W"],
+      ["Survival S(t)", (fr.survival_probability * 100).toFixed(1) + "%"],
+      ["Coat / Eyes", Math.round(fr.fur_coverage * 100) + "% · " + (fr.eye_open_fraction >= 0.5 ? "Open" : "Closed")],
+    ];
+    $("orgLifespanStats").innerHTML = stats.map(([k, v]) =>
+      '<div class="org-ls-stat"><div class="org-ls-stat-k">' + esc(k) + '</div><div class="org-ls-stat-v">' + esc(v) + "</div></div>"
+    ).join("");
+  }
+  if ($("orgLifespanMilestones")) {
+    const reachedSet = new Set(fr.milestones_reached || []);
+    $("orgLifespanMilestones").innerHTML = (sim.milestones || []).map((ms) =>
+      '<span class="org-ms-pill' + (reachedSet.has(ms.id) ? " reached" : "") + '" title="' + esc(ms.description) + '">' +
+      esc(ms.label) + "</span>"
+    ).join("");
+  }
+
+  drawOrganism3D();
+}
+
+// -- HD WebGL1 Blinn-Phong + Fresnel 3D Mesh Renderer (+ 2D Fallback) --------
+
+function _mat4Mul(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      out[c * 4 + r] =
+        a[0 * 4 + r] * b[c * 4 + 0] +
+        a[1 * 4 + r] * b[c * 4 + 1] +
+        a[2 * 4 + r] * b[c * 4 + 2] +
+        a[3 * 4 + r] * b[c * 4 + 3];
+    }
+  }
+  return out;
+}
+
+function _mat4Perspective(fovyRad, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovyRad * 0.5);
+  const nf = 1.0 / (near - far);
+  const m = new Float32Array(16);
+  m[0] = f / aspect;
+  m[5] = f;
+  m[10] = (far + near) * nf;
+  m[11] = -1.0;
+  m[14] = 2.0 * far * near * nf;
+  return m;
+}
+
+function _mat4LookAt(eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let zl = Math.hypot(zx, zy, zz) || 1;
+  zx /= zl; zy /= zl; zz /= zl;
+  let xx = up[1] * zz - up[2] * zy;
+  let xy = up[2] * zx - up[0] * zz;
+  let xz = up[0] * zy - up[1] * zx;
+  let xl = Math.hypot(xx, xy, xz) || 1;
+  xx /= xl; xy /= xl; xz /= xl;
+  const yx = zy * xz - zz * xy;
+  const yy = zz * xx - zx * xz;
+  const yz = zx * xy - zy * xx;
+  const m = new Float32Array(16);
+  m[0] = xx; m[4] = xy; m[8] = xz;  m[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+  m[1] = yx; m[5] = yy; m[9] = yz;  m[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+  m[2] = zx; m[6] = zy; m[10] = zz; m[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+  m[3] = 0;  m[7] = 0;  m[11] = 0;  m[15] = 1;
+  return m;
+}
+
+function _compileShader(gl, type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    gl.deleteShader(sh);
+    return null;
+  }
+  return sh;
+}
+
+function _initOrgWebGL(cv) {
+  if (ORG.glChecked) return ORG.gl;
+  ORG.glChecked = true;
+  try {
+    const gl = cv.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true }) ||
+               cv.getContext("experimental-webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+    if (!gl) { ORG.renderMode = "2d-mesh"; return null; }
+
+    const vsSrc =
+      "attribute vec3 aPos; attribute vec3 aNorm; attribute vec3 aCol;" +
+      "uniform mat4 uMVP; uniform mat4 uModel;" +
+      "varying vec3 vNorm; varying vec3 vCol; varying vec3 vWorld;" +
+      "void main() {" +
+      "  vec4 w = uModel * vec4(aPos, 1.0);" +
+      "  vWorld = w.xyz;" +
+      "  vNorm = normalize((uModel * vec4(aNorm, 0.0)).xyz);" +
+      "  vCol = aCol;" +
+      "  gl_Position = uMVP * vec4(aPos, 1.0);" +
+      "}";
+    const fsSrc =
+      "precision mediump float;" +
+      "varying vec3 vNorm; varying vec3 vCol; varying vec3 vWorld;" +
+      "uniform vec3 uEye; uniform float uShell;" +
+      "void main() {" +
+      "  vec3 N = normalize(vNorm);" +
+      "  if (!gl_FrontFacing) N = -N;" +
+      "  vec3 V = normalize(uEye - vWorld);" +
+      "  float ndv = max(dot(N, V), 0.0);" +
+      "  float fresnel = pow(1.0 - ndv, 2.5);" +
+      "  if (uShell > 0.5) {" +
+      "    float a = clamp(0.08 + 0.34 * fresnel, 0.06, 0.42);" +
+      "    gl_FragColor = vec4(0.30, 0.88, 0.82, a);" +
+      "    return;" +
+      "  }" +
+      "  vec3 L1 = normalize(vec3(0.55, 0.82, 0.45));" +
+      "  vec3 L2 = normalize(vec3(-0.68, 0.32, -0.52));" +
+      "  vec3 L3 = normalize(vec3(-0.20, 0.65, -0.72));" +
+      "  float d1 = max(dot(N, L1), 0.0);" +
+      "  float d2 = max(dot(N, L2), 0.0);" +
+      "  float d3 = max(dot(N, L3), 0.0);" +
+      "  vec3 H1 = normalize(L1 + V);" +
+      "  float spec = pow(max(dot(N, H1), 0.0), 28.0) * 0.24;" +
+      "  float hemi = 0.5 * N.y + 0.5;" +
+      "  vec3 amb = mix(vec3(0.18, 0.17, 0.20), vec3(0.32, 0.36, 0.42), hemi);" +
+      "  vec3 lit = vCol * (amb + d1 * vec3(0.95, 0.92, 0.88) + d2 * vec3(0.28, 0.34, 0.44) + d3 * vec3(0.18, 0.24, 0.30));" +
+      "  lit += vec3(spec) + fresnel * mix(vCol, vec3(0.82, 0.92, 0.98), 0.5) * 0.22;" +
+      "  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 1.0);" +
+      "}";
+
+    const vs = _compileShader(gl, gl.VERTEX_SHADER, vsSrc);
+    const fs = _compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) { ORG.renderMode = "2d-mesh"; return null; }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { ORG.renderMode = "2d-mesh"; return null; }
+
+    // Simple unlit line/grid shader
+    const lvs = _compileShader(gl, gl.VERTEX_SHADER,
+      "attribute vec3 aPos; uniform mat4 uMVP; void main(){ gl_Position = uMVP * vec4(aPos, 1.0); }");
+    const lfs = _compileShader(gl, gl.FRAGMENT_SHADER,
+      "precision mediump float; uniform vec4 uColor; void main(){ gl_FragColor = uColor; }");
+    const lprog = gl.createProgram();
+    gl.attachShader(lprog, lvs); gl.attachShader(lprog, lfs);
+    gl.linkProgram(lprog);
+
+    ORG.gl = gl;
+    ORG.glProg = prog;
+    ORG.glLineProg = lprog;
+    ORG.renderMode = "webgl";
+    return gl;
+  } catch (_e) {
+    ORG.renderMode = "2d-mesh";
+    return null;
+  }
+}
+
+function _getActiveMeshAndMeta() {
+  if (ORG.lifespan && ORG.lifespan.frames && ORG.lifespan.frames.length) {
+    const sim = ORG.lifespan;
+    const idx = Math.max(0, Math.min(sim.frames.length - 1, ORG.lifespanFrame));
+    const fr = sim.frames[idx];
+    const kfIdx = fr.keyframe_index != null ? fr.keyframe_index : 0;
+    const mesh = sim.keyframes[kfIdx] || sim.keyframes[0];
+    return {
+      isPlayback: true,
+      speciesId: sim.species_id,
+      sex: sim.sex,
+      ageMonths: fr.age_months,
+      ageDays: fr.age_days,
+      stageLabel: fr.stage_label,
+      meshMean: mesh,
+      meshEnv: null,
+      frame: fr,
+      sim: sim,
+    };
+  }
+  if (!ORG.result) return null;
+  const res = ORG.result;
+  return {
+    isPlayback: false,
+    speciesId: res.species_id || ORG.species,
+    sex: res.sex,
+    ageMonths: res.age_months,
+    ageDays: res.age_months * 30.4375,
+    stageLabel: res.life_stage.replace(/_/g, " "),
+    meshMean: res.mesh_mean || null,
+    meshEnv: res.mesh_plus_1sigma || null,
+    res: res,
+  };
+}
+
+function _buildCamera(mesh, aspect) {
+  const b = mesh.bounds || { center: [0, 20, 0], radius: 50, min: [-50, 0, -20], max: [50, 40, 20] };
+  const cx = b.center[0], cy = b.center[1] * 0.92, cz = b.center[2];
+  const rad = Math.max(12, b.radius || 50);
+  const dist = (rad * 2.55) / ORG.zoom;
+  const pitch = ORG.pitch;
+  const yaw = ORG.yaw + Math.PI * 0.5; // yaw=0 -> side profile looking from +Z
+  const eye = [
+    cx + dist * Math.cos(pitch) * Math.cos(yaw),
+    cy + dist * Math.sin(pitch),
+    cz + dist * Math.cos(pitch) * Math.sin(yaw),
+  ];
+  const target = [cx, cy, cz];
+  const view = _mat4LookAt(eye, target, [0, 1, 0]);
+  const proj = _mat4Perspective(0.62, aspect, Math.max(0.5, rad * 0.05), rad * 25.0);
+  const mvp = _mat4Mul(proj, view);
+  return { eye, target, mvp, rad, bounds: b };
+}
+
+function _projectWorld(mvp, W, H, pt) {
+  const x = pt[0], y = pt[1], z = pt[2];
+  const cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12];
+  const cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
+  const cz = mvp[2] * x + mvp[6] * y + mvp[10] * z + mvp[14];
+  const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+  if (cw <= 1e-4) return null;
+  return {
+    sx: (cx / cw * 0.5 + 0.5) * W,
+    sy: (0.5 - cy / cw * 0.5) * H,
+    ndcZ: cz / cw,
+  };
+}
+
+function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell) {
+  const posBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.positions), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+  const nrmBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.normals), gl.STATIC_DRAW);
+  const aNorm = gl.getAttribLocation(prog, "aNorm");
+  gl.enableVertexAttribArray(aNorm);
+  gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+  const colBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.colors), gl.STATIC_DRAW);
+  const aCol = gl.getAttribLocation(prog, "aCol");
+  gl.enableVertexAttribArray(aCol);
+  gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 0, 0);
+
+  const idxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mesh.indices), gl.STATIC_DRAW);
+
+  const ident = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, mvp);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uModel"), false, ident);
+  gl.uniform3fv(gl.getUniformLocation(prog, "uEye"), new Float32Array(eye));
+  gl.uniform1f(gl.getUniformLocation(prog, "uShell"), isShell ? 1.0 : 0.0);
+
+  if (isShell) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  } else {
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
+  }
+
+  gl.deleteBuffer(posBuf);
+  gl.deleteBuffer(nrmBuf);
+  gl.deleteBuffer(colBuf);
+  gl.deleteBuffer(idxBuf);
+}
+
+function _drawGroundGridGL(gl, lprog, cam) {
+  const b = cam.bounds;
+  const cx = b.center[0], cz = b.center[2];
+  const span = Math.max(40, cam.rad * 1.6);
+  const step = span / 5.0;
+  const pts = [];
+  for (let i = -5; i <= 5; i++) {
+    const off = i * step;
+    pts.push(cx - span, 0.0, cz + off, cx + span, 0.0, cz + off);
+    pts.push(cx + off, 0.0, cz - span, cx + off, 0.0, cz + span);
+  }
+  gl.useProgram(lprog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(lprog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.uniformMatrix4fv(gl.getUniformLocation(lprog, "uMVP"), false, cam.mvp);
+  gl.uniform4f(gl.getUniformLocation(lprog, "uColor"), 0.24, 0.34, 0.44, 0.35);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArrays(gl.LINES, 0, pts.length / 3);
+  gl.disable(gl.BLEND);
+  gl.deleteBuffer(buf);
+}
+
+function _renderMesh2DFallback(cv, mesh, meshEnv, cam, showEnv) {
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  const W = cv.width, H = cv.height;
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#0b111a");
+  bg.addColorStop(1, "#121c29");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const drawOne = (m, isShell) => {
+    const pos = m.positions, nrm = m.normals, col = m.colors, idx = m.indices;
+    const tris = [];
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
+      const p0 = _projectWorld(cam.mvp, W, H, [pos[i0], pos[i0 + 1], pos[i0 + 2]]);
+      const p1 = _projectWorld(cam.mvp, W, H, [pos[i1], pos[i1 + 1], pos[i1 + 2]]);
+      const p2 = _projectWorld(cam.mvp, W, H, [pos[i2], pos[i2 + 1], pos[i2 + 2]]);
+      if (!p0 || !p1 || !p2) continue;
+      const z = (p0.ndcZ + p1.ndcZ + p2.ndcZ) / 3;
+      const nx = (nrm[i0] + nrm[i1] + nrm[i2]) / 3;
+      const ny = (nrm[i0 + 1] + nrm[i1 + 1] + nrm[i2 + 1]) / 3;
+      const nz = (nrm[i0 + 2] + nrm[i1 + 2] + nrm[i2 + 2]) / 3;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const d1 = Math.max(0, (nx * 0.55 + ny * 0.82 + nz * 0.45) / nl);
+      const d2 = Math.max(0, (-nx * 0.65 + ny * 0.35 - nz * 0.5) / nl);
+      const lit = 0.28 + d1 * 0.72 + d2 * 0.22;
+      const r = Math.min(255, Math.round(((col[i0] + col[i1] + col[i2]) / 3) * 255 * lit));
+      const g = Math.min(255, Math.round(((col[i0 + 1] + col[i1 + 1] + col[i2 + 1]) / 3) * 255 * lit));
+      const b = Math.min(255, Math.round(((col[i0 + 2] + col[i1 + 2] + col[i2 + 2]) / 3) * 255 * lit));
+      tris.push({ p0, p1, p2, z, r, g, b });
+    }
+    tris.sort((a, b) => b.z - a.z);
+    for (const t of tris) {
+      ctx.beginPath();
+      ctx.moveTo(t.p0.sx, t.p0.sy);
+      ctx.lineTo(t.p1.sx, t.p1.sy);
+      ctx.lineTo(t.p2.sx, t.p2.sy);
+      ctx.closePath();
+      if (isShell) {
+        ctx.fillStyle = "rgba(80,224,208,0.09)";
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "rgb(" + t.r + "," + t.g + "," + t.b + ")";
+        ctx.fill();
+      }
+    }
+  };
+  drawOne(mesh, false);
+  if (showEnv && meshEnv) drawOne(meshEnv, true);
+}
+
 function drawMouse3D() {
   return drawOrganism3D();
 }
 
 function drawOrganism3D() {
   const cv = $("orgCanvas");
-  if (!cv || !ORG.result) return;
-  const ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height;
+  const hud = $("orgHudCanvas");
+  const active = _getActiveMeshAndMeta();
+  if (!cv || !active || !active.meshMean) return;
+
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cssW = cv.clientWidth || 640;
+  const cssH = cv.clientHeight || 400;
+  const W = Math.round(cssW * dpr);
+  const H = Math.round(cssH * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (hud && (hud.width !== W || hud.height !== H)) { hud.width = W; hud.height = H; }
+
+  const showEnv = $("orgShowEnvelope") ? $("orgShowEnvelope").checked : true;
+  const showSpine = $("orgShowSpine") ? $("orgShowSpine").checked : true;
+  const mesh = active.meshMean;
+  const cam = _buildCamera(mesh, W / Math.max(1, H));
+
+  const gl = _initOrgWebGL(cv);
+  if (gl) {
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0.048, 0.070, 0.105, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+
+    _drawGroundGridGL(gl, ORG.glLineProg, cam);
+
+    gl.useProgram(ORG.glProg);
+    _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false);
+    if (showEnv && active.meshEnv) {
+      _drawMeshGL(gl, ORG.glProg, active.meshEnv, cam.mvp, cam.eye, true);
+    }
+  } else {
+    _renderMesh2DFallback(cv, mesh, active.meshEnv, cam, showEnv);
+  }
+
+  // 2D HUD overlay: whiskers, spine centerline, scale bar & scientific HUD
+  if (!hud) return;
+  const ctx = hud.getContext("2d");
   ctx.clearRect(0, 0, W, H);
-
-  const isRabbit = (ORG.result.species_id || ORG.species) === "rabbit";
-
-  // Subtle studio radial background
-  const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.45, 30, W * 0.5, H * 0.5, W * 0.7);
-  bgGrad.addColorStop(0, "#1b242d");
-  bgGrad.addColorStop(1, "#0d1217");
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, W, H);
-
-  const gMean = ORG.result.geometry.mean;
-  const gPlus = ORG.result.geometry.plus_1sigma;
-  const gMinus = ORG.result.geometry.minus_1sigma;
-  const showEnv = $("orgShowEnvelope") && $("orgShowEnvelope").checked;
-  const showSpine = $("orgShowSpine") && $("orgShowSpine").checked;
-
-  // Species-specific fixed reference camera framing (so growth & mutations visually change scale!)
-  const cx = isRabbit ? 205 : 32;
-  const cy = isRabbit ? 102 : 18;
-  const cz = 0;
-  const cyaw = Math.cos(ORG.yaw), syaw = Math.sin(ORG.yaw);
-  const cpitch = Math.cos(ORG.pitch), spitch = Math.sin(ORG.pitch);
-  const baseScale = (isRabbit ? 0.68 : 2.65) * ORG.zoom;
-  const fov = isRabbit ? 1800 : 560;
-
-  function toCam(x, y, z) {
-    const dx = x - cx, dy = y - cy, dz = z - cz;
-    const x1 = dx * cyaw - dz * syaw;
-    const z1 = dx * syaw + dz * cyaw;
-    const y2 = dy * cpitch - z1 * spitch;
-    const z2 = dy * spitch + z1 * cpitch;
-    return [x1, y2, z2];
-  }
-
-  function project(x, y, z) {
-    const [x1, y2, z2] = toCam(x, y, z);
-    const persp = fov / (fov - z2 * 0.9);
-    return {
-      sx: W * (isRabbit ? 0.50 : 0.54) + x1 * baseScale * persp,
-      sy: H * (isRabbit ? 0.66 : 0.62) - y2 * baseScale * persp,
-      z: z2,
-      scale: baseScale * persp,
-    };
-  }
-
-  // 1. Ground reference grid (y = 0)
-  ctx.strokeStyle = "rgba(139,152,165,0.14)";
-  ctx.lineWidth = 1;
-  const gxMin = isRabbit ? -150 : -100, gxMax = isRabbit ? 550 : 120, gStep = isRabbit ? 50 : 20;
-  const gzLim = isRabbit ? 200 : 60;
-  for (let gx = gxMin; gx <= gxMax; gx += gStep) {
-    const a = project(gx, 0, -gzLim), b = project(gx, 0, gzLim);
-    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-  }
-  for (let gz = -gzLim; gz <= gzLim; gz += gStep) {
-    const a = project(gxMin, 0, gz), b = project(gxMax, 0, gz);
-    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-  }
-
-  // Soft ground shadow
-  const shC = project(gMean.body_length_mm * 0.45, 0.2, 0);
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.38)";
-  ctx.beginPath();
-  ctx.ellipse(
-    shC.sx, shC.sy,
-    gMean.body_length_mm * 0.48 * shC.scale,
-    Math.max(8, gMean.torso_radius_z_mm * 1.15 * shC.scale * (0.35 + 0.65 * Math.abs(spitch))),
-    0, 0, Math.PI * 2
-  );
-  ctx.fill();
-  ctx.restore();
+  ctx.scale(dpr, dpr);
 
-  // Helper to project an ellipsoid segment into a shaded 2D ellipse
-  function drawSegment(seg, mode) {
-    const p = project(seg.center[0], seg.center[1], seg.center[2]);
-    const axX = project(seg.center[0] + seg.radii[0], seg.center[1], seg.center[2]);
-    const axY = project(seg.center[0], seg.center[1] + seg.radii[1], seg.center[2]);
-    const axZ = project(seg.center[0], seg.center[1], seg.center[2] + seg.radii[2]);
-    const vx = [axX.sx - p.sx, axX.sy - p.sy];
-    const vy = [axY.sx - p.sx, axY.sy - p.sy];
-    const vz = [axZ.sx - p.sx, axZ.sy - p.sy];
-
-    const m00 = vx[0] * vx[0] + vy[0] * vy[0] + vz[0] * vz[0];
-    const m01 = vx[0] * vx[1] + vy[0] * vy[1] + vz[0] * vz[1];
-    const m11 = vx[1] * vx[1] + vy[1] * vy[1] + vz[1] * vz[1];
-    const tr = m00 + m11;
-    const det = Math.max(0, m00 * m11 - m01 * m01);
-    const disc = Math.sqrt(Math.max(0, tr * tr * 0.25 - det));
-    const rx = Math.max(1.5, Math.sqrt(Math.max(1, tr * 0.5 + disc)));
-    const ry = Math.max(1.5, Math.sqrt(Math.max(1, tr * 0.5 - disc)));
-    const ang = 0.5 * Math.atan2(2 * m01, m00 - m11);
-
-    ctx.save();
-    ctx.translate(p.sx, p.sy);
-    ctx.rotate(ang);
-
-    if (mode === "plus_env") {
-      ctx.fillStyle = "rgba(63,193,176,0.09)";
-      ctx.strokeStyle = "rgba(100,226,210,0.48)";
-      ctx.lineWidth = 1.1;
-      ctx.setLineDash([4, 3]);
+  // Whiskers
+  if (mesh.whiskers && mesh.whiskers.length) {
+    ctx.strokeStyle = "rgba(225,235,245,0.55)";
+    ctx.lineWidth = 1.0;
+    for (const line of mesh.whiskers) {
       ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-    if (mode === "minus_env") {
-      ctx.strokeStyle = "rgba(240,192,96,0.45)";
-      ctx.lineWidth = 1.0;
-      ctx.setLineDash([2, 3]);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    const [r, g, b] = seg.color_rgb;
-    const isRex = isRabbit && gMean.fur_style === "rex" && !seg.name.startsWith("eye_");
-    const hiBoost = isRex ? 1.42 : 1.32;
-    const grad = ctx.createRadialGradient(-rx * 0.28, -ry * 0.34, Math.min(rx, ry) * 0.08, 0, 0, Math.max(rx, ry) * 1.15);
-    const hiR = Math.min(255, Math.round(r * hiBoost + 26));
-    const hiG = Math.min(255, Math.round(g * hiBoost + 26));
-    const hiB = Math.min(255, Math.round(b * hiBoost + 26));
-    const loR = Math.max(0, Math.round(r * 0.52));
-    const loG = Math.max(0, Math.round(g * 0.52));
-    const loB = Math.max(0, Math.round(b * 0.52));
-    grad.addColorStop(0, "rgb(" + hiR + "," + hiG + "," + hiB + ")");
-    grad.addColorStop(0.58, "rgb(" + r + "," + g + "," + b + ")");
-    grad.addColorStop(1, "rgb(" + loR + "," + loG + "," + loB + ")");
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (seg.name.startsWith("eye_")) {
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.beginPath();
-      ctx.arc(-rx * 0.28, -ry * 0.28, Math.max(1.2, rx * 0.28), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // 2. Render +1sigma outer uncertainty envelope
-  const envNames = isRabbit
-    ? new Set(["pelvis", "abdomen", "thorax", "head", "snout", "ear_l_1", "ear_l_3", "ear_r_1", "ear_r_3"])
-    : new Set(["pelvis", "abdomen", "thorax", "head", "snout"]);
-  if (showEnv) {
-    gPlus.segments.filter((s) => envNames.has(s.name)).forEach((s) => drawSegment(s, "plus_env"));
-  }
-
-  // 3. Depth-sorted mean segments
-  const sortedSegs = gMean.segments
-    .map((s) => ({ seg: s, z: toCam(s.center[0], s.center[1], s.center[2])[2] }))
-    .sort((a, b) => a.z - b.z);
-  sortedSegs.forEach(({ seg }) => drawSegment(seg, "mean"));
-
-  // 4. Fur / Angora wool indicator
-  if (isRabbit && gMean.fur_style === "angora") {
-    ctx.strokeStyle = "rgba(" + gMean.coat_rgb.join(",") + ",0.65)";
-    ctx.lineWidth = 1.4;
-    for (let i = 1; i < gMean.spine_points.length - 1; i++) {
-      const pt = gMean.spine_points[i];
-      for (const dz of [-0.55, 0, 0.55]) {
-        const zOff = dz * gMean.torso_radius_z_mm;
-        const yTop = pt[1] + gMean.torso_radius_y_mm * (0.85 - 0.25 * Math.abs(dz));
-        const p0 = project(pt[0], yTop, zOff);
-        const p1 = project(pt[0] - 18, yTop + (gMean.fur_length_mm - 26) * 0.45, zOff * 1.18);
-        ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+      let started = false;
+      for (const pt of line) {
+        const p = _projectWorld(cam.mvp, cssW, cssH, pt);
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+        else ctx.lineTo(p.sx, p.sy);
       }
-    }
-  } else if (!isRabbit && gMean.fur_length_mm > 8.0) {
-    ctx.strokeStyle = "rgba(" + gMean.coat_rgb.join(",") + ",0.55)";
-    ctx.lineWidth = 1.1;
-    for (let i = 1; i < gMean.spine_points.length - 3; i++) {
-      const pt = gMean.spine_points[i];
-      const p0 = project(pt[0], pt[1] + gMean.torso_radius_y_mm * 0.85, 0);
-      const p1 = project(pt[0] - 4, pt[1] + gMean.torso_radius_y_mm * 0.85 + (gMean.fur_length_mm - 5.5), 0);
-      ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+      ctx.stroke();
     }
   }
 
-  // 5. Whiskers on snout (curled/short for Rex rabbit!)
-  const snoutSeg = gMean.segments.find((s) => s.name === "snout");
-  if (snoutSeg) {
-    const [sx, sy, sz] = snoutSeg.center;
-    ctx.strokeStyle = "rgba(215,225,235,0.52)";
-    ctx.lineWidth = 0.95;
-    const isRex = isRabbit && gMean.fur_style === "rex";
-    const wLen = isRabbit ? (isRex ? 22 : 52) : 16;
-    const wBaseZ = isRabbit ? 12 : 3;
-    const wOffX = isRabbit ? 8 : 2;
-    [-1, 1].forEach((sgn) => {
-      [-1, 0, 1].forEach((dy) => {
-        const a = project(sx + wOffX, sy + dy * (isRabbit ? 4.5 : 1.2), sz + sgn * wBaseZ);
-        const b = project(sx + wOffX + (isRabbit ? 18 : 6), sy + dy * (isRabbit ? 14 : 4.2), sz + sgn * wLen);
-        ctx.beginPath();
-        ctx.moveTo(a.sx, a.sy);
-        if (isRex) {
-          const mid = project(sx + wOffX + 9, sy + dy * 10 + 5, sz + sgn * (wLen * 0.65));
-          ctx.quadraticCurveTo(mid.sx, mid.sy, b.sx, b.sy);
-        } else {
-          ctx.lineTo(b.sx, b.sy);
-        }
-        ctx.stroke();
-      });
-    });
-  }
-
-  // 6. Optional -1sigma inner contour + spine/kyphosis centerline
-  if (showEnv) {
-    gMinus.segments.filter((s) => s.name === "abdomen" || s.name === "head").forEach((s) => drawSegment(s, "minus_env"));
-  }
-  if (showSpine && gMean.spine_points.length) {
+  // Optional spine centerline
+  if (showSpine && mesh.spine_points && mesh.spine_points.length) {
     ctx.save();
-    ctx.strokeStyle = "rgba(240,192,96,0.75)";
+    ctx.strokeStyle = "rgba(240,192,96,0.82)";
     ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    gMean.spine_points.forEach((pt, i) => {
-      const p = project(pt[0], pt[1], pt[2]);
-      if (i === 0) ctx.moveTo(p.sx, p.sy);
+    let started = false;
+    for (const pt of mesh.spine_points) {
+      const p = _projectWorld(cam.mvp, cssW, cssH, pt);
+      if (!p) continue;
+      if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
       else ctx.lineTo(p.sx, p.sy);
-    });
+    }
     ctx.stroke();
     ctx.restore();
   }
 
-  // 7. HUD scale bar & legend
-  const sbMm = isRabbit ? 100 : 50;
-  const sbLenPx = sbMm * baseScale;
+  // Scale bar (projected at target center)
+  const isRabbit = active.speciesId === "rabbit";
+  const sbMm = isRabbit ? (cam.rad < 60 ? 25 : 100) : (cam.rad < 25 ? 10 : 50);
+  const pA = _projectWorld(cam.mvp, cssW, cssH, cam.target);
+  const pB = _projectWorld(cam.mvp, cssW, cssH, [cam.target[0] + sbMm, cam.target[1], cam.target[2]]);
+  const sbPx = (pA && pB) ? Math.max(18, Math.min(180, Math.hypot(pB.sx - pA.sx, pB.sy - pA.sy))) : 60;
   ctx.strokeStyle = "#8b98a5";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(16, H - 18);
-  ctx.lineTo(16 + sbLenPx, H - 18);
-  ctx.moveTo(16, H - 22); ctx.lineTo(16, H - 14);
-  ctx.moveTo(16 + sbLenPx, H - 22); ctx.lineTo(16 + sbLenPx, H - 14);
+  ctx.moveTo(16, cssH - 18); ctx.lineTo(16 + sbPx, cssH - 18);
+  ctx.moveTo(16, cssH - 22); ctx.lineTo(16, cssH - 14);
+  ctx.moveTo(16 + sbPx, cssH - 22); ctx.lineTo(16 + sbPx, cssH - 14);
   ctx.stroke();
-  ctx.fillStyle = "#b8c7d4";
+  ctx.fillStyle = "#c2d0dc";
   ctx.font = "11px Inter, system-ui, sans-serif";
-  ctx.fillText(sbMm + " mm", 16 + sbLenPx + 6, H - 14);
+  ctx.fillText(sbMm + " mm", 16 + sbPx + 6, cssH - 14);
 
-  ctx.fillStyle = "#dfe6ec";
+  // Renderer quality badge (bottom-right)
+  const modeLbl = ORG.renderMode === "webgl"
+    ? "WebGL HD · " + mesh.face_count + " tris"
+    : "2D Shaded · " + mesh.face_count + " tris";
+  ctx.fillStyle = "rgba(100,226,210,0.85)";
+  ctx.font = "10.5px JetBrains Mono, monospace";
+  ctx.textAlign = "right";
+  ctx.fillText(modeLbl, cssW - 14, cssH - 14);
+  ctx.textAlign = "left";
+
+  // Top-left title & telemetry HUD
+  ctx.fillStyle = "#e6eef5";
   ctx.font = "600 12px Inter, system-ui, sans-serif";
-  const hdrTitle = isRabbit
-    ? "Oryctolagus cuniculus (Rabbit) · " + ORG.result.sex + " · " + ORG.result.age_months.toFixed(1) + " mo"
-    : "Mus musculus (C57BL/6J) · " + ORG.result.sex + " · " + ORG.result.age_months.toFixed(1) + " mo";
-  ctx.fillText(hdrTitle, 14, 22);
+  const spName = isRabbit ? "Oryctolagus cuniculus (Rabbit)" : "Mus musculus (C57BL/6J)";
+  const ageTxt = active.isPlayback
+    ? "Day " + Math.round(active.ageDays) + " (" + active.ageMonths.toFixed(1) + " mo) · " + active.stageLabel
+    : active.ageMonths.toFixed(1) + " mo";
+  ctx.fillText(spName + " · " + active.sex + " · " + ageTxt, 14, 21);
 
-  ctx.fillStyle = "#8b98a5";
+  ctx.fillStyle = "#95a4b3";
   ctx.font = "11px JetBrains Mono, monospace";
-  const m = ORG.result.measurements;
-  const hudLine = isRabbit
-    ? "Mass: " + (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg  |  " +
-      "L: " + m.body_length_mm.mean.toFixed(0) + " mm  |  Ears: " + m.ear_length_mm.mean.toFixed(0) + " mm (" + m.ear_lop_angle_deg.mean.toFixed(0) + "°)"
-    : "Mass: " + m.body_mass_g.mean.toFixed(1) + " ± " + m.body_mass_g.std.toFixed(1) + " g  |  " +
-      "L: " + m.body_length_mm.mean.toFixed(1) + " mm  |  Tail: " + m.tail_length_mm.mean.toFixed(1) + " mm";
-  ctx.fillText(hudLine, 14, 39);
-  if (showEnv) {
-    ctx.fillStyle = "rgba(100,226,210,0.85)";
-    ctx.fillText("Dashed cyan: +1σ outer envelope   ·   Dashed gold: -1σ & spine", 14, 54);
+  if (active.isPlayback) {
+    const fr = active.frame;
+    const mStr = isRabbit && fr.body_mass_g >= 1000
+      ? (fr.body_mass_g / 1000).toFixed(2) + " kg"
+      : fr.body_mass_g.toFixed(1) + " g";
+    ctx.fillText(
+      "Mass: " + mStr + "  |  L: " + fr.body_length_mm.toFixed(0) + " mm  |  BMR: " +
+      fr.bmr_watts.toFixed(3) + " W  |  S(t): " + (fr.survival_probability * 100).toFixed(0) + "%",
+      14, 38
+    );
+  } else {
+    const m = active.res.measurements;
+    const hudLine = isRabbit
+      ? "Mass: " + (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg  |  L: " +
+        m.body_length_mm.mean.toFixed(0) + " mm  |  Ears: " + m.ear_length_mm.mean.toFixed(0) + " mm (" + m.ear_lop_angle_deg.mean.toFixed(0) + "°)"
+      : "Mass: " + m.body_mass_g.mean.toFixed(1) + " ± " + m.body_mass_g.std.toFixed(1) + " g  |  L: " +
+        m.body_length_mm.mean.toFixed(1) + " mm  |  Tail: " + m.tail_length_mm.mean.toFixed(1) + " mm";
+    ctx.fillText(hudLine, 14, 38);
+    if (showEnv && active.meshEnv) {
+      ctx.fillStyle = "rgba(100,226,210,0.85)";
+      ctx.fillText("Translucent cyan shell: +1σ biological + genetic uncertainty envelope", 14, 54);
+    }
   }
+  ctx.restore();
 }
