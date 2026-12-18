@@ -443,7 +443,7 @@ async function renderScale(force) {
   const data = await api("/api/scales");
   S.scale = data;
   $("scaleDisclaimer").textContent = data.disclaimer + " Hatched = not modeled yet.";
-  drawRuler(data); drawCards(data); initAplLogical();
+  drawRuler(data); drawCards(data); initMouseOrganism(); initAplLogical();
 }
 
 function drawRuler(data) {
@@ -1033,4 +1033,440 @@ function renderAplResult(res, job) {
   }
   h += '</div>';
   $("aplResults").innerHTML = h;
+}
+
+// -- Mouse Organism (Mus musculus, C57BL/6J) Parametric 3D Panel -------------
+const ORG = {
+  inited: false,
+  meta: null,
+  result: null,
+  yaw: -0.58,
+  pitch: 0.24,
+  zoom: 1.0,
+  dragging: false,
+  lastX: 0,
+  lastY: 0,
+  timer: null,
+  genotype: {},
+};
+
+async function initMouseOrganism() {
+  if (ORG.inited) return;
+  ORG.inited = true;
+  try {
+    const meta = await api("/api/organism/meta");
+    ORG.meta = meta;
+    $("orgMetaInfo").textContent = "· " + meta.loci.length + " MGI loci · Monte Carlo uncertainty";
+    $("orgScopeBanner").innerHTML = "<b>Model scope &amp; provenance:</b> " + esc(meta.scope_caveat);
+    const grid = $("orgLociGrid");
+    ORG.genotype = {};
+    grid.innerHTML = meta.loci.map((loc) => {
+      ORG.genotype[loc.symbol] = loc.default;
+      const opts = loc.alleles.map((a) => {
+        let lbl = a;
+        if (loc.symbol === "Asip") lbl = a === "wt" ? "a/a (black)" : a === "het" ? "A/a (agouti)" : "A/A (agouti)";
+        else if (loc.symbol === "T") lbl = a === "wt" ? "+/+ (wt)" : "T/+ (short tail)";
+        else if (a === "wt") lbl = "+/+ (wt)";
+        else if (a === "het") lbl = "+/- (het)";
+        else if (a === "hom_lof") lbl = "-/- (LOF)";
+        return '<option value="' + esc(a) + '"' + (a === loc.default ? " selected" : "") + ">" + esc(lbl) + "</option>";
+      }).join("");
+      const tip = loc.name + " — " + loc.phenotype + " [" + loc.citation + "]";
+      return '<div class="org-locus-item" data-locus="' + esc(loc.symbol) + '" title="' + esc(tip) + '">' +
+        '<div class="org-locus-lbl"><span class="org-locus-sym">' + esc(loc.symbol) + '</span>' +
+        '<span class="org-locus-cat">' + esc(loc.category) + "</span></div>" +
+        '<select data-locus-sel="' + esc(loc.symbol) + '">' + opts + "</select></div>";
+    }).join("");
+
+    grid.onchange = (e) => {
+      const sel = e.target.closest("[data-locus-sel]");
+      if (!sel) return;
+      const sym = sel.dataset.locusSel;
+      ORG.genotype[sym] = sel.value;
+      const item = sel.closest(".org-locus-item");
+      const locMeta = ORG.meta.loci.find((l) => l.symbol === sym);
+      if (item && locMeta) item.classList.toggle("mutated", sel.value !== locMeta.default);
+      scheduleOrganismRun();
+    };
+
+    $("orgResetWt").onclick = () => {
+      ORG.meta.loci.forEach((loc) => {
+        ORG.genotype[loc.symbol] = loc.default;
+        const sel = grid.querySelector('[data-locus-sel="' + loc.symbol + '"]');
+        if (sel) sel.value = loc.default;
+        const item = grid.querySelector('[data-locus="' + loc.symbol + '"]');
+        if (item) item.classList.remove("mutated");
+      });
+      scheduleOrganismRun(true);
+    };
+
+    $("orgSex").onchange = () => scheduleOrganismRun(true);
+    $("orgEnv").onchange = () => scheduleOrganismRun(true);
+    $("orgAgeSlider").oninput = () => {
+      $("orgAgeVal").textContent = Number($("orgAgeSlider").value).toFixed(1) + " mo";
+      scheduleOrganismRun();
+    };
+    document.querySelectorAll("[data-org-age]").forEach((btn) => {
+      btn.onclick = () => {
+        const a = Number(btn.dataset.orgAge);
+        $("orgAgeSlider").value = String(a);
+        $("orgAgeVal").textContent = a.toFixed(1) + " mo";
+        scheduleOrganismRun(true);
+      };
+    });
+    $("orgShowEnvelope").onchange = () => drawMouse3D();
+    $("orgShowSpine").onchange = () => drawMouse3D();
+    $("orgCam34").onclick = () => { ORG.yaw = -0.58; ORG.pitch = 0.24; ORG.zoom = 1.0; drawMouse3D(); };
+    $("orgCamSide").onclick = () => { ORG.yaw = 0.0; ORG.pitch = 0.06; ORG.zoom = 1.0; drawMouse3D(); };
+    $("orgCamTop").onclick = () => { ORG.yaw = 0.0; ORG.pitch = 1.42; ORG.zoom = 1.0; drawMouse3D(); };
+
+    bindOrgCanvasEvents();
+    await runOrganism();
+  } catch (e) {
+    ORG.inited = false;
+    const el = $("orgMetaInfo");
+    if (el) el.textContent = "· failed to load: " + e.message;
+  }
+}
+
+function bindOrgCanvasEvents() {
+  const cv = $("orgCanvas");
+  if (!cv) return;
+  cv.onmousedown = (e) => { ORG.dragging = true; ORG.lastX = e.clientX; ORG.lastY = e.clientY; };
+  window.addEventListener("mousemove", (e) => {
+    if (!ORG.dragging) return;
+    const dx = e.clientX - ORG.lastX, dy = e.clientY - ORG.lastY;
+    ORG.lastX = e.clientX; ORG.lastY = e.clientY;
+    ORG.yaw += dx * 0.01;
+    ORG.pitch = Math.max(-0.2, Math.min(1.48, ORG.pitch + dy * 0.01));
+    drawMouse3D();
+  });
+  window.addEventListener("mouseup", () => { ORG.dragging = false; });
+  cv.onwheel = (e) => {
+    e.preventDefault();
+    ORG.zoom = Math.max(0.55, Math.min(2.2, ORG.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+    drawMouse3D();
+  };
+}
+
+function scheduleOrganismRun(immediate) {
+  if (ORG.timer) clearTimeout(ORG.timer);
+  if (immediate) return runOrganism();
+  ORG.timer = setTimeout(runOrganism, 55);
+}
+
+async function runOrganism() {
+  try {
+    const payload = {
+      sex: $("orgSex").value,
+      age_months: Number($("orgAgeSlider").value),
+      environment: $("orgEnv").value,
+      genotype: { ...ORG.genotype },
+      n_samples: 200,
+    };
+    const r = await api("/api/organism/run", payload);
+    ORG.result = r.result;
+    renderOrganismResult(r.result);
+  } catch (e) {
+    toast("Organism model error: " + e.message, false);
+  }
+}
+
+function renderOrganismResult(res) {
+  const stageLbl = res.life_stage.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  $("orgStageChip").textContent = stageLbl + " · " + res.age_months.toFixed(1) + " mo";
+  $("orgCoatText").textContent = res.coat_phenotype;
+
+  const m = res.measurements;
+  const rows = [
+    ["Body Mass", m.body_mass_g.mean.toFixed(1) + " ± " + m.body_mass_g.std.toFixed(1) + " g", "90% CI: " + m.body_mass_g.p05.toFixed(1) + "–" + m.body_mass_g.p95.toFixed(1) + " g"],
+    ["Body Length", m.body_length_mm.mean.toFixed(1) + " ± " + m.body_length_mm.std.toFixed(1) + " mm", "Nose-to-rump"],
+    ["Tail Length", m.tail_length_mm.mean.toFixed(1) + " ± " + m.tail_length_mm.std.toFixed(1) + " mm", "90% CI: " + m.tail_length_mm.p05.toFixed(1) + "–" + m.tail_length_mm.p95.toFixed(1) + " mm"],
+    ["Trunk Girth", m.trunk_girth_mm.mean.toFixed(1) + " ± " + m.trunk_girth_mm.std.toFixed(1) + " mm", "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%"],
+    ["Lean Mass", m.lean_mass_g.mean.toFixed(1) + " ± " + m.lean_mass_g.std.toFixed(1) + " g", "Fat-free mass"],
+    ["Kyphosis / Fur", m.kyphosis_index.mean.toFixed(3) + " / " + m.fur_length_mm.mean.toFixed(1) + " mm", "Spine curvature / pelage"],
+  ];
+  $("orgMetricsTable").innerHTML = rows.map(([k, v, ci]) =>
+    '<div class="org-metric"><div class="org-metric-k">' + esc(k) + '</div><div class="org-metric-v">' + esc(v) + '</div><div class="org-metric-ci">' + esc(ci) + "</div></div>"
+  ).join("");
+
+  const sigs = res.uncertainty_signals || [];
+  $("orgSignalsBar").innerHTML = sigs.map((s) =>
+    '<span class="org-sig-chip" title="' + esc(JSON.stringify(s.details || {})) + '">' +
+    esc(s.kind.replace(/_/g, " ")) + ": " + Number(s.raw).toFixed(1) + " " + esc(s.units) + "</span>"
+  ).join("");
+
+  drawGrowthCurveSvg(res);
+  drawMouse3D();
+}
+
+function drawGrowthCurveSvg(res) {
+  const pts = res.growth_curve || [];
+  if (!pts.length) return;
+  const W = 520, H = 145, pl = 38, pr = 14, pt = 12, pb = 24;
+  const maxAge = 30.0;
+  const maxMass = Math.max(45, ...pts.map((p) => p.mass_mean_g + p.mass_std_g * 1.15));
+  const sx = (a) => pl + (a / maxAge) * (W - pl - pr);
+  const sy = (g) => H - pb - (g / maxMass) * (H - pt - pb);
+
+  const upper = pts.map((p) => sx(p.age_months).toFixed(1) + "," + sy(p.mass_mean_g + p.mass_std_g).toFixed(1));
+  const lower = pts.slice().reverse().map((p) => sx(p.age_months).toFixed(1) + "," + sy(Math.max(0, p.mass_mean_g - p.mass_std_g)).toFixed(1));
+  const meanLine = pts.map((p) => sx(p.age_months).toFixed(1) + "," + sy(p.mass_mean_g).toFixed(1)).join(" ");
+
+  const curX = sx(res.age_months);
+  const curY = sy(res.measurements.body_mass_g.mean);
+
+  const yTicks = [0, Math.round(maxMass * 0.33), Math.round(maxMass * 0.66), Math.round(maxMass)];
+  const xTicks = [1, 3, 6, 12, 18, 24, 30];
+
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" xmlns="http://www.w3.org/2000/svg">';
+  yTicks.forEach((yv) => {
+    const yy = sy(yv).toFixed(1);
+    svg += '<line x1="' + pl + '" y1="' + yy + '" x2="' + (W - pr) + '" y2="' + yy + '" stroke="#2a323a" stroke-width="1"/>';
+    svg += '<text x="' + (pl - 5) + '" y="' + (Number(yy) + 3) + '" text-anchor="end" fill="#8b98a5" font-size="10">' + yv + "g</text>";
+  });
+  xTicks.forEach((xv) => {
+    const xx = sx(xv).toFixed(1);
+    svg += '<text x="' + xx + '" y="' + (H - 6) + '" text-anchor="middle" fill="#8b98a5" font-size="10">' + xv + "m</text>";
+  });
+  svg += '<polygon points="' + upper.concat(lower).join(" ") + '" fill="rgba(63,193,176,0.20)"/>';
+  svg += '<polyline points="' + meanLine + '" fill="none" stroke="#3fc1b0" stroke-width="2.2"/>';
+  svg += '<line x1="' + curX.toFixed(1) + '" y1="' + pt + '" x2="' + curX.toFixed(1) + '" y2="' + (H - pb) + '" stroke="#f0c060" stroke-dasharray="3,3" stroke-width="1.2"/>';
+  svg += '<circle cx="' + curX.toFixed(1) + '" cy="' + curY.toFixed(1) + '" r="4.5" fill="#f0c060" stroke="#10141a" stroke-width="1.5"/>';
+  svg += "</svg>";
+  $("orgGrowthChart").innerHTML = svg;
+}
+
+function drawMouse3D() {
+  const cv = $("orgCanvas");
+  if (!cv || !ORG.result) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Subtle studio radial background
+  const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.45, 30, W * 0.5, H * 0.5, W * 0.7);
+  bgGrad.addColorStop(0, "#1b242d");
+  bgGrad.addColorStop(1, "#0d1217");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  const gMean = ORG.result.geometry.mean;
+  const gPlus = ORG.result.geometry.plus_1sigma;
+  const gMinus = ORG.result.geometry.minus_1sigma;
+  const showEnv = $("orgShowEnvelope") && $("orgShowEnvelope").checked;
+  const showSpine = $("orgShowSpine") && $("orgShowSpine").checked;
+
+  // Camera & projection: center mouse around (30, 18, 0) in mm so reference scale stays fixed!
+  const cx = 32, cy = 18, cz = 0;
+  const cyaw = Math.cos(ORG.yaw), syaw = Math.sin(ORG.yaw);
+  const cpitch = Math.cos(ORG.pitch), spitch = Math.sin(ORG.pitch);
+  const baseScale = 2.65 * ORG.zoom;
+  const fov = 560;
+
+  function toCam(x, y, z) {
+    const dx = x - cx, dy = y - cy, dz = z - cz;
+    // Rotate around Y (yaw)
+    const x1 = dx * cyaw - dz * syaw;
+    const z1 = dx * syaw + dz * cyaw;
+    // Rotate around X (pitch)
+    const y2 = dy * cpitch - z1 * spitch;
+    const z2 = dy * spitch + z1 * cpitch;
+    return [x1, y2, z2];
+  }
+
+  function project(x, y, z) {
+    const [x1, y2, z2] = toCam(x, y, z);
+    const persp = fov / (fov - z2 * 0.9);
+    return {
+      sx: W * 0.54 + x1 * baseScale * persp,
+      sy: H * 0.62 - y2 * baseScale * persp,
+      z: z2,
+      scale: baseScale * persp,
+    };
+  }
+
+  // 1. Ground reference grid (y = 0, 20 mm spacing)
+  ctx.strokeStyle = "rgba(139,152,165,0.14)";
+  ctx.lineWidth = 1;
+  for (let gx = -100; gx <= 120; gx += 20) {
+    const a = project(gx, 0, -60), b = project(gx, 0, 60);
+    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+  }
+  for (let gz = -60; gz <= 60; gz += 20) {
+    const a = project(-100, 0, gz), b = project(120, 0, gz);
+    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+  }
+
+  // Soft ground shadow under mouse
+  const shC = project(gMean.body_length_mm * 0.45, 0.2, 0);
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.38)";
+  ctx.beginPath();
+  ctx.ellipse(shC.sx, shC.sy, gMean.body_length_mm * 0.48 * shC.scale, Math.max(8, gMean.torso_radius_z_mm * 1.1 * shC.scale * (0.35 + 0.65 * Math.abs(spitch))), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Helper to project an ellipsoid segment into a shaded 2D ellipse
+  function drawSegment(seg, mode) {
+    const p = project(seg.center[0], seg.center[1], seg.center[2]);
+    // Approximate projected radii using camera basis
+    const axX = project(seg.center[0] + seg.radii[0], seg.center[1], seg.center[2]);
+    const axY = project(seg.center[0], seg.center[1] + seg.radii[1], seg.center[2]);
+    const axZ = project(seg.center[0], seg.center[1], seg.center[2] + seg.radii[2]);
+    const vx = [axX.sx - p.sx, axX.sy - p.sy];
+    const vy = [axY.sx - p.sx, axY.sy - p.sy];
+    const vz = [axZ.sx - p.sx, axZ.sy - p.sy];
+
+    // Principal axes of projected ellipsoid via 2x2 covariance M = vx vx^T + vy vy^T + vz vz^T
+    const m00 = vx[0] * vx[0] + vy[0] * vy[0] + vz[0] * vz[0];
+    const m01 = vx[0] * vx[1] + vy[0] * vy[1] + vz[0] * vz[1];
+    const m11 = vx[1] * vx[1] + vy[1] * vy[1] + vz[1] * vz[1];
+    const tr = m00 + m11;
+    const det = Math.max(0, m00 * m11 - m01 * m01);
+    const disc = Math.sqrt(Math.max(0, tr * tr * 0.25 - det));
+    const rx = Math.max(1.5, Math.sqrt(Math.max(1, tr * 0.5 + disc)));
+    const ry = Math.max(1.5, Math.sqrt(Math.max(1, tr * 0.5 - disc)));
+    const ang = 0.5 * Math.atan2(2 * m01, m00 - m11);
+
+    ctx.save();
+    ctx.translate(p.sx, p.sy);
+    ctx.rotate(ang);
+
+    if (mode === "plus_env") {
+      ctx.fillStyle = "rgba(63,193,176,0.09)";
+      ctx.strokeStyle = "rgba(100,226,210,0.48)";
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (mode === "minus_env") {
+      ctx.strokeStyle = "rgba(240,192,96,0.45)";
+      ctx.lineWidth = 1.0;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const [r, g, b] = seg.color_rgb;
+    const grad = ctx.createRadialGradient(-rx * 0.28, -ry * 0.34, Math.min(rx, ry) * 0.08, 0, 0, Math.max(rx, ry) * 1.15);
+    const hiR = Math.min(255, Math.round(r * 1.32 + 26));
+    const hiG = Math.min(255, Math.round(g * 1.32 + 26));
+    const hiB = Math.min(255, Math.round(b * 1.32 + 26));
+    const loR = Math.max(0, Math.round(r * 0.52));
+    const loG = Math.max(0, Math.round(g * 0.52));
+    const loB = Math.max(0, Math.round(b * 0.52));
+    grad.addColorStop(0, "rgb(" + hiR + "," + hiG + "," + hiB + ")");
+    grad.addColorStop(0.58, "rgb(" + r + "," + g + "," + b + ")");
+    grad.addColorStop(1, "rgb(" + loR + "," + loG + "," + loB + ")");
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle specular glint on eyes
+    if (seg.name.startsWith("eye_")) {
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(-rx * 0.28, -ry * 0.28, Math.max(1.2, rx * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 2. Render +1sigma outer uncertainty envelope (torso + head + snout)
+  const envNames = new Set(["pelvis", "abdomen", "thorax", "head", "snout"]);
+  if (showEnv) {
+    gPlus.segments.filter((s) => envNames.has(s.name)).forEach((s) => drawSegment(s, "plus_env"));
+  }
+
+  // 3. Depth-sorted mean mouse segments
+  const sortedSegs = gMean.segments
+    .map((s) => ({ seg: s, z: toCam(s.center[0], s.center[1], s.center[2])[2] }))
+    .sort((a, b) => a.z - b.z);
+  sortedSegs.forEach(({ seg }) => drawSegment(seg, "mean"));
+
+  // 4. Fur / angora indicator if Fgf5 long pelage is active
+  if (gMean.fur_length_mm > 8.0) {
+    ctx.strokeStyle = "rgba(" + gMean.coat_rgb.join(",") + ",0.55)";
+    ctx.lineWidth = 1.1;
+    for (let i = 1; i < gMean.spine_points.length - 3; i++) {
+      const pt = gMean.spine_points[i];
+      const p0 = project(pt[0], pt[1] + gMean.torso_radius_y_mm * 0.85, 0);
+      const p1 = project(pt[0] - 4, pt[1] + gMean.torso_radius_y_mm * 0.85 + (gMean.fur_length_mm - 5.5), 0);
+      ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+    }
+  }
+
+  // 5. Whiskers on snout
+  const snoutSeg = gMean.segments.find((s) => s.name === "snout");
+  if (snoutSeg) {
+    const [sx, sy, sz] = snoutSeg.center;
+    ctx.strokeStyle = "rgba(215,225,235,0.45)";
+    ctx.lineWidth = 0.9;
+    [-1, 1].forEach((sgn) => {
+      [-3, 0, 3].forEach((dy) => {
+        const a = project(sx + 2, sy + dy * 0.4, sz + sgn * 3);
+        const b = project(sx + 8, sy + dy * 1.4, sz + sgn * 16);
+        ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      });
+    });
+  }
+
+  // 6. Optional -1sigma inner contour + spine/kyphosis centerline
+  if (showEnv) {
+    gMinus.segments.filter((s) => s.name === "abdomen" || s.name === "head").forEach((s) => drawSegment(s, "minus_env"));
+  }
+  if (showSpine && gMean.spine_points.length) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(240,192,96,0.75)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    gMean.spine_points.forEach((pt, i) => {
+      const p = project(pt[0], pt[1], pt[2]);
+      if (i === 0) ctx.moveTo(p.sx, p.sy);
+      else ctx.lineTo(p.sx, p.sy);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7. HUD scale bar (50 mm) & legend
+  const sbLenPx = 50 * baseScale;
+  ctx.strokeStyle = "#8b98a5";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(16, H - 18);
+  ctx.lineTo(16 + sbLenPx, H - 18);
+  ctx.moveTo(16, H - 22); ctx.lineTo(16, H - 14);
+  ctx.moveTo(16 + sbLenPx, H - 22); ctx.lineTo(16 + sbLenPx, H - 14);
+  ctx.stroke();
+  ctx.fillStyle = "#b8c7d4";
+  ctx.font = "11px Inter, system-ui, sans-serif";
+  ctx.fillText("50 mm", 16 + sbLenPx + 6, H - 14);
+
+  ctx.fillStyle = "#dfe6ec";
+  ctx.font = "600 12px Inter, system-ui, sans-serif";
+  ctx.fillText("Mus musculus (C57BL/6J) · " + ORG.result.sex + " · " + ORG.result.age_months.toFixed(1) + " mo", 14, 22);
+  ctx.fillStyle = "#8b98a5";
+  ctx.font = "11px JetBrains Mono, monospace";
+  ctx.fillText(
+    "Mass: " + ORG.result.measurements.body_mass_g.mean.toFixed(1) + " ± " + ORG.result.measurements.body_mass_g.std.toFixed(1) + " g  |  " +
+    "L: " + ORG.result.measurements.body_length_mm.mean.toFixed(1) + " mm  |  Tail: " + ORG.result.measurements.tail_length_mm.mean.toFixed(1) + " mm",
+    14, 39
+  );
+  if (showEnv) {
+    ctx.fillStyle = "rgba(100,226,210,0.85)";
+    ctx.fillText("Dashed cyan: +1σ outer envelope   ·   Dashed gold: -1σ & spine", 14, 54);
+  }
 }

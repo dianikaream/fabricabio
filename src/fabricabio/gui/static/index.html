@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%233fc1b0'/%3E%3C/svg%3E" />
 <title>FabricaBio · Design workspace</title>
 <link rel="stylesheet" href="/static/style.css" />
 <script src="/static/vendor/3Dmol-min.js"></script>
@@ -42,6 +43,84 @@
     <div id="ruler" class="ruler"></div>
   </div>
   <div id="scaleCards" class="scale-cards"></div>
+  <div class="panel org-panel" id="mouseOrganismPanel">
+    <div class="panel-h">
+      <span>Organism-scale Parametric 3D Model: <i>Mus musculus</i> (C57BL/6J) <span class="muted small" id="orgMetaInfo"></span></span>
+      <span class="chip modeled" id="orgStageChip">Middle-Aged · 12 mo</span>
+    </div>
+    <div class="org-scope-banner" id="orgScopeBanner">
+      <b>Model scope &amp; provenance:</b> C57BL/6J parametric allometric template grounded in JAX Stock #000664 / Mouse Phenome Database growth curves and published MGI single-locus effect sizes, with an explicit irreducible environmental variance floor. Not a first-principles DNA-to-3D morphogenesis simulation.
+    </div>
+    <div class="org-layout">
+      <div class="org-stage-col">
+        <div class="org-canvas-wrap">
+          <canvas id="orgCanvas" width="640" height="390"></canvas>
+          <div class="org-cam-bar">
+            <button class="btn small" id="orgCam34" title="3/4 perspective view">3/4</button>
+            <button class="btn small" id="orgCamSide" title="Lateral profile (shows kyphosis &amp; length)">Side</button>
+            <button class="btn small" id="orgCamTop" title="Dorsal view (shows trunk girth)">Top</button>
+            <label class="org-env-toggle" title="Show translucent +/- 1 sigma biological + genetic uncertainty envelope">
+              <input type="checkbox" id="orgShowEnvelope" checked /> ±1σ envelope
+            </label>
+            <label class="org-env-toggle" title="Show spine centerline &amp; kyphosis curvature">
+              <input type="checkbox" id="orgShowSpine" checked /> Spine
+            </label>
+            <span class="muted small" style="margin-left:auto">Drag to orbit · Scroll to zoom</span>
+          </div>
+        </div>
+        <div class="org-chart-card">
+          <div class="org-card-h">Body Mass Growth &amp; Aging Trajectory (0.5–30 mo, shaded ±1σ band)</div>
+          <div id="orgGrowthChart" class="org-growth-chart"></div>
+        </div>
+      </div>
+
+      <div class="org-ctrl-col">
+        <div class="org-ctrl-row">
+          <label>Sex
+            <select id="orgSex">
+              <option value="male" selected>Male</option>
+              <option value="female">Female</option>
+            </select>
+          </label>
+          <label style="flex:1">Environment (DAG input)
+            <select id="orgEnv">
+              <option value="standard_chow" selected>Standard Chow (reference)</option>
+              <option value="high_fat_diet">High-Fat Diet (60% kcal fat)</option>
+              <option value="caloric_restriction">Caloric Restriction (~30% CR)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="org-age-box">
+          <div class="org-age-head">
+            <span>Age (DAG input): <b id="orgAgeVal">12.0 mo</b></span>
+            <span class="org-presets">
+              <button class="btn small" data-org-age="1">Juvenile 1m</button>
+              <button class="btn small" data-org-age="3">Young 3m</button>
+              <button class="btn small" data-org-age="12">Middle 12m</button>
+              <button class="btn small" data-org-age="24">Aged 24m</button>
+            </span>
+          </div>
+          <input type="range" id="orgAgeSlider" min="0.5" max="30" step="0.5" value="12" />
+        </div>
+
+        <div class="org-loci-box">
+          <div class="org-card-h">
+            <span>MGI / JAX Trait Loci</span>
+            <button class="btn small" id="orgResetWt" style="margin-left:auto">Reset WT</button>
+          </div>
+          <div id="orgLociGrid" class="org-loci-grid"></div>
+        </div>
+
+        <div class="org-metrics-box">
+          <div class="org-card-h">Morphology &amp; Uncertainty (<span id="orgCoatText">C57BL/6J</span>)</div>
+          <div id="orgMetricsTable" class="org-metrics-grid"></div>
+          <div id="orgSignalsBar" class="org-signals-bar"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="panel apl-panel" id="aplLogicalPanel">
     <div class="panel-h">
       <span>Cell-scale Logical Network: APL Retinoic Acid Resistance <span class="muted small" id="aplMetaInfo"></span></span>

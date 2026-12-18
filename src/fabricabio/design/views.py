@@ -28,6 +28,7 @@ from ..features.genome_io import SBOL_FORMATS, sbol_available
 from ..features.md import MDData
 from ..features.md_region import RegionMDData
 from ..features.metabolic import MetabolicData
+from ..features.organism import OrganismData
 from ..features.sequence import SequenceData, parse_mutation
 from ..features.stability import StabilityData
 from ..features.structure import StructureData
@@ -85,6 +86,12 @@ def summarize(kind: str, result: Result) -> dict[str, Any]:
             f"{v.model_id} {v.objective_reaction} "
             f"{v.objective_mean:.3f} +/- {v.objective_std:.3f} ({pct:.0f}% WT)"
         )
+    elif isinstance(v, OrganismData):
+        out["summary"] = (
+            f"{v.species} ({v.strain}) {v.sex} {v.age_months:g}mo: "
+            f"{v.body_mass_g.mean:.1f} +/- {v.body_mass_g.std:.1f} g, "
+            f"L={v.body_length_mm.mean:.0f} mm"
+        )
     else:
         out["summary"] = type(v).__name__
     return out
@@ -137,8 +144,8 @@ _PLANNED = {
     "cell": "Pathway and logical-network models are planned for Milestones 3 and 6.",
     "tissue": "Concept only: no model in the current plan. The level is here so a design can "
     "record its tissue context.",
-    "organism": "Concept only: no model in the current plan. The level is here so a design "
-    "can record its organism context.",
+    "organism": "Optional parametric Mus musculus (C57BL/6J) allometric model (model='mouse') "
+    "with age scrubbing, MGI trait loci, and +/- 1sigma uncertainty envelopes.",
 }
 
 

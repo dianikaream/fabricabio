@@ -46,6 +46,9 @@ class SignalKind(StrEnum):
     MD_CONVERGENCE = "md_convergence"  # split-half drift + sampling-length floor
     PREDICTIVE_SPREAD = "predictive_spread"  # a surrogate's own predictive std
     ERROR_BAR = "error_bar"  # an estimator's reported sigma (bootstrap, +model RMSE)
+    ENVIRONMENTAL_VARIANCE = "environmental_variance"  # irreducible biological/environmental spread
+    GENETIC_EFFECT_UNCERTAINTY = "genetic_effect_uncertainty"  # published locus effect-size SE
+    MODEL_SCOPE_CAVEAT = "model_scope_caveat"  # parametric template approximation caveat
 
 
 @dataclass(frozen=True)

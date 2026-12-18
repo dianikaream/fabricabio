@@ -236,6 +236,10 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     from .logical_api import logical_meta
 
                     return self._json(logical_meta(ws.session.registry.root))
+                if url.path == "/api/organism/meta":
+                    from .organism_api import organism_meta
+
+                    return self._json(organism_meta())
                 if url.path == "/api/genome":
                     return self._json(genome_view(ws.session))
                 if url.path == "/api/genome/export":
@@ -314,6 +318,13 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json({"ok": True, "job": ws.jobs.cancel(job_id)})
                 if url.path == "/api/refine":
                     return self._json(ws.refine(body))
+                if url.path == "/api/organism/run":
+                    from .organism_api import run_organism_query
+                    try:
+                        res = run_organism_query(dict(body), genome=s.doc.genome)
+                        return self._json({"ok": True, "result": res})
+                    except (ValueError, TypeError) as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/logical/run":
                     try:
                         job = ws.jobs.submit("logical", None, dict(body))

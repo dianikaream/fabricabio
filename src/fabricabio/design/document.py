@@ -47,7 +47,7 @@ SCALE_LEVELS = ("cell", "tissue", "organism")
 SCALE_MODELS: dict[str, tuple[str, ...]] = {
     "cell": ("none", "cobra", "logical"),
     "tissue": ("none",),
-    "organism": ("none",),
+    "organism": ("none", "mouse"),
 }
 _MAX_TEXT, _MAX_NOTES = 200, 2000
 
