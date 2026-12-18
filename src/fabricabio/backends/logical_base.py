@@ -508,3 +508,14 @@ def compile_perturbed_rules(
                 rules[tb] = expr
 
     return LogicalEvaluationContext(model=model, rules=rules, fixed_inputs=fixed_inputs)
+
+
+def load_logical_model(path: str | Path) -> LogicalModelData:
+    """Load a logical regulatory network from SBML-qual (.sbml/.xml) or GINsim (.zginml/.ginml)."""
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix in (".zginml", ".ginml"):
+        from .logical_colomoto import load_zginml
+
+        return load_zginml(p)
+    return parse_sbml_qual(p)

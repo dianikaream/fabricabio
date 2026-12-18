@@ -936,7 +936,16 @@ async function initAplLogical() {
     S.aplMeta = meta;
     $("aplMetaInfo").textContent = "· " + meta.n_species + " species · Sánchez-Villanueva et al. (2025)";
     const tc = meta.toolchain || {};
-    $("aplBackendChip").textContent = tc.mpbn && tc.cmaboss ? "mpbn + cmaboss" : "python-ctmc";
+    const engines = [];
+    if (tc.ginsim) engines.push("GINsim");
+    if (tc.biolqm) engines.push("bioLQM");
+    if (tc.maboss || tc.cmaboss) engines.push(tc.maboss ? "MaBoSS" : "cmaboss");
+    if (tc.mpbn) engines.push("mpbn");
+    $("aplBackendChip").textContent = engines.length ? engines.join(" · ") : "python-ctmc";
+    if (tc.versions) {
+      const vStr = Object.entries(tc.versions).filter(([, v]) => v).map(([k, v]) => k + ": " + v).join("\n");
+      if (vStr) $("aplBackendChip").title = vStr;
+    }
     const opts = (meta.species || []).map((s) => '<option value="' + esc(s) + '">' + esc(s) + "</option>").join("");
     $("aplCustomNode").innerHTML = opts;
     $("aplDdgNode").innerHTML = opts;

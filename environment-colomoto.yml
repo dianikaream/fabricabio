@@ -1,0 +1,25 @@
+# CoLoMoTo logical-modeling environment for Fabricabio (WSL2 / Linux)
+# Installs the full GINsim + bioLQM + MaBoSS + mpbn + clingo + OpenJDK stack.
+#
+# Usage:
+#   conda env create -f environment-colomoto.yml
+#   conda activate fabricabio-colomoto
+#   pip install -e .
+name: fabricabio-colomoto
+channels:
+  - colomoto
+  - potassco
+  - conda-forge
+dependencies:
+  - python=3.11
+  - openjdk>=25
+  - ginsim>=3.1
+  - ginsim-python>=0.4.12
+  - maboss>=2.6
+  - pymaboss>=0.8.17
+  - mpbn>=4.4
+  - clingo>=5.6
+  - numpy
+  - scipy
+  - pandas
+  - pytest

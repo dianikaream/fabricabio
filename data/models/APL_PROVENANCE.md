@@ -15,6 +15,10 @@
   - **Source URL:** `https://ginsim.github.io/models/2024-mammal-promyelocytic-leukaemia/SanchezVillanueva_RA_APL_model_19Nov2024.sbml`
   - **SHA-256:** `2ee58f4b9e01251e06f35b42eb89d0a7a9ea5d757512c56262572fb5ac20e233`
   - **Size:** 203,880 bytes
+- **Stored GINsim Model File:** `SanchezVillanueva_RA_APL_model_19Nov2024.zginml` (GINsim native format, unmodified)
+  - **Source URL:** `https://ginsim.github.io/models/2024-mammal-promyelocytic-leukaemia/SanchezVillanueva_RA_APL_model_19Nov2024.zginml`
+  - **SHA-256:** `60e2e8477dfe8afa1df66cd195d004593079a8288ab553df66f30c2f99ea9707`
+  - **Size:** 12,078 bytes
 - **Reference Authors' Notebook (verified against, not committed due to embedded images):**
   - `Jupyter_Notebook_for_APL_model_7Dec2024.ipynb`
   - **SHA-256:** `97ff6cd16b993821d4db27aff36960b8e01714cf87faf188df21d9726be54931`

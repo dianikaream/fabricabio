@@ -1,0 +1,236 @@
+{
+  "zginml_path": "data/models/SanchezVillanueva_RA_APL_model_19Nov2024.zginml",
+  "zginml_sha256": "60e2e8477dfe8afa1df66cd195d004593079a8288ab553df66f30c2f99ea9707",
+  "sbml_sha256": "2ee58f4b9e01251e06f35b42eb89d0a7a9ea5d757512c56262572fb5ac20e233",
+  "n_species_zginml": 36,
+  "n_species_sbml": 36,
+  "toolchain": {
+    "mpbn": true,
+    "clingo": true,
+    "clingo_cli": true,
+    "cmaboss": true,
+    "maboss": true,
+    "maboss_cli": true,
+    "biolqm": true,
+    "biolqm_cli": true,
+    "ginsim": true,
+    "ginsim_cli": true,
+    "pyboolnet": false,
+    "java": true,
+    "full_colomoto_ready": true,
+    "versions": {
+      "java": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+      "ginsim": "0.4.12",
+      "biolqm": "0.4.12",
+      "maboss": "0.8.17",
+      "maboss_cli": "MaBoSS version 2.6.8 [networks up to 64 nodes]",
+      "cmaboss": "1.0.0b34",
+      "mpbn": "4.4",
+      "clingo": "5.8.3",
+      "clingo_cli": "clingo version 5.6.2"
+    },
+    "paths": {
+      "java": "/usr/local/bin/java",
+      "GINsim": "/usr/local/bin/GINsim",
+      "bioLQM": "/usr/local/bin/bioLQM",
+      "MaBoSS": "/usr/local/bin/MaBoSS",
+      "clingo": "/usr/bin/clingo"
+    }
+  },
+  "global_attractors": {
+    "unperturbed": {
+      "expected_published": 21,
+      "biolqm_fixed_points": 21,
+      "biolqm_trap_spaces": 21,
+      "mpbn_fixed_points": 21,
+      "mpbn_trap_spaces": 21,
+      "exact_match_vs_mpbn": true,
+      "matches_published": true,
+      "elapsed_s": 0.473
+    },
+    "EZH2:PRC2%0": {
+      "expected_published": 21,
+      "biolqm_fixed_points": 21,
+      "biolqm_trap_spaces": 21,
+      "mpbn_fixed_points": 21,
+      "mpbn_trap_spaces": 21,
+      "exact_match_vs_mpbn": true,
+      "matches_published": true,
+      "elapsed_s": 0.456
+    },
+    "EZH2 KO": {
+      "expected_published": 12,
+      "biolqm_fixed_points": 12,
+      "biolqm_trap_spaces": 12,
+      "mpbn_fixed_points": 12,
+      "mpbn_trap_spaces": 12,
+      "exact_match_vs_mpbn": true,
+      "matches_published": true,
+      "elapsed_s": 0.287
+    }
+  },
+  "scenarios": [
+    {
+      "background": "WT",
+      "ra_dose": 0,
+      "biolqm_fps": 2,
+      "mpbn_fps": 2,
+      "phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "expected_phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "WT",
+      "ra_dose": 1,
+      "biolqm_fps": 1,
+      "mpbn_fps": 1,
+      "phenotypes": [
+        "differentiated"
+      ],
+      "expected_phenotypes": [
+        "differentiated"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "WT",
+      "ra_dose": 2,
+      "biolqm_fps": 1,
+      "mpbn_fps": 1,
+      "phenotypes": [
+        "differentiated"
+      ],
+      "expected_phenotypes": [
+        "differentiated"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "PML::RARA",
+      "ra_dose": 0,
+      "biolqm_fps": 2,
+      "mpbn_fps": 2,
+      "phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "expected_phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "PML::RARA",
+      "ra_dose": 1,
+      "biolqm_fps": 2,
+      "mpbn_fps": 2,
+      "phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "expected_phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "PML::RARA",
+      "ra_dose": 2,
+      "biolqm_fps": 1,
+      "mpbn_fps": 1,
+      "phenotypes": [
+        "differentiated"
+      ],
+      "expected_phenotypes": [
+        "differentiated"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "PLZF::RARA",
+      "ra_dose": 0,
+      "biolqm_fps": 2,
+      "mpbn_fps": 2,
+      "phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "expected_phenotypes": [
+        "arrested",
+        "proliferative"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "PLZF::RARA",
+      "ra_dose": 1,
+      "biolqm_fps": 2,
+      "mpbn_fps": 2,
+      "phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "expected_phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    },
+    {
+      "background": "PLZF::RARA",
+      "ra_dose": 2,
+      "biolqm_fps": 2,
+      "mpbn_fps": 2,
+      "phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "expected_phenotypes": [
+        "differentiated",
+        "proliferative"
+      ],
+      "exact_match_vs_mpbn": true,
+      "matches_published": true
+    }
+  ],
+  "stochastic_plzf_ra2": {
+    "baseline": {
+      "biolqm_to_maboss_cli_P_prolif": 0.1258,
+      "biolqm_to_maboss_cli_P_diff": 0.8742,
+      "backend_maboss_cli_P_prolif": 0.1258,
+      "backend_cmaboss_P_prolif": 0.1258,
+      "elapsed_s": 1.159
+    },
+    "EZH2:PRC2%0": {
+      "biolqm_to_maboss_cli_P_prolif": 0.1236,
+      "biolqm_to_maboss_cli_P_diff": 0.8764,
+      "backend_maboss_cli_P_prolif": 0.1236,
+      "backend_cmaboss_P_prolif": 0.1236,
+      "elapsed_s": 0.346
+    },
+    "EZH2 KO": {
+      "biolqm_to_maboss_cli_P_prolif": 0.0,
+      "biolqm_to_maboss_cli_P_diff": 1.0,
+      "backend_maboss_cli_P_prolif": 0.0,
+      "backend_cmaboss_P_prolif": 0.0,
+      "elapsed_s": 0.353
+    }
+  },
+  "total_elapsed_s": 8.33
+}

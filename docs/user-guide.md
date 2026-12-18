@@ -23,6 +23,7 @@ use `.venv/bin/python`.
 | --- | --- | --- |
 | `metabolic` | `pip install -e '.[metabolic]'` | COBRApy flux balance analysis for the metabolic-network node and the Cell scale (`model="cobra"`) |
 | `sbol` | `pip install -e '.[sbol]'` | SBOL3 import/export (`sbol3` package). GenBank and FASTA I/O work without it (Biopython) |
+| `logical` | `pip install -e '.[logical]'` (plus Java/GINsim/MaBoSS via `environment-colomoto.yml` or `scripts/setup_colomoto.sh`) | Full CoLoMoTo logical-network toolchain (GINsim `.zginml`, bioLQM fixpoints/trap spaces/conversion, MaBoSS/cmaboss CTMC, `mpbn`) for the Cell scale (`model="logical"`) |
 | ML potential (MACE) | `pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install mace-torch` | Optional `ml_potential` tier (pretrained MACE-OFF23) |
 
 There is no `[ml]` extra in `pyproject.toml`; MACE is installed by hand as above.

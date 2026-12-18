@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..backends.logical_base import LogicalPerturbation, parse_sbml_qual
-from ..backends.logical_colomoto import default_logical_backend, toolchain_status
+from ..backends.logical_colomoto import colomoto_toolchain_status, default_logical_backend
 from ..engine import Feature, Result
 from ..engine.control import checkpoint
 from ..features.logical import (
@@ -64,7 +64,12 @@ def logical_meta(root: Path) -> dict[str, Any]:
             {"id": "ezh2_ko", "label": "EZH2 KO (total degradation / MS1943)"},
             {"id": "custom", "label": "Custom node perturbation (KO / OE)"},
         ],
-        "toolchain": toolchain_status(),
+        "zginml_path": (
+            str(APL_MODEL_RELATIVE_PATH.with_suffix(".zginml"))
+            if sbml.with_suffix(".zginml").is_file()
+            else None
+        ),
+        "toolchain": colomoto_toolchain_status(),
         "published_baseline_proliferative": APL_PUBLISHED_REFERENCES[
             "plzf_ra2_maboss_baseline_proliferative"
         ],
