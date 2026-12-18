@@ -20,10 +20,11 @@ async function guarded(fn) { try { await fn(); } catch (e) { toast(e.message); }
 
 // ---------------------------------------------------------------- 3D viewer
 const viewer = $3Dmol.createViewer($("viewport"), { backgroundColor: "#0f1317" });
-viewer.setClickable({}, true, (atom) => pickResidue(atom.resi));
+viewer.setClickable({}, true, (atom, v, event) => { const e = event || {}; if (e.shiftKey || e.ctrlKey || e.metaKey) selectRegion(atom.resi, !!e.shiftKey); else pickResidue(atom.resi); });
 
 const plddtColor = (p) => p == null ? "#8b98a5" : p >= 90 ? "#0053d6" : p >= 70 ? "#65cbf3" : p >= 50 ? "#ffdb13" : "#ff7d45";
 function ramp(t) { // 0 blue -> 0.5 white -> 1 red
+  if (t == null || !isFinite(t)) return "#4a535c";
   t = Math.max(0, Math.min(1, t));
   const a = [59, 111, 214], m = [232, 238, 242], b = [214, 69, 69];
   const [x, y, f] = t < 0.5 ? [a, m, t * 2] : [m, b, (t - 0.5) * 2];
@@ -50,7 +51,8 @@ function render(payload) {
   let colorOf, legend;
   const rmsf = pr.rmsf;
   if (S.color === "rmsf" && rmsf) {
-    const lo = Math.min(...rmsf), hi = Math.max(...rmsf);
+    const finite = rmsf.filter((x) => x != null && isFinite(x));
+    const lo = Math.min(...finite), hi = Math.max(...finite);
     colorOf = (a) => ramp((rmsf[a.resi - minResi] - lo) / ((hi - lo) || 1));
     legend = '<div>RMSF (Å)</div><div class="bar"></div><div class="mono">' + lo.toFixed(2) + " … " + hi.toFixed(2) + "</div>";
   } else if (S.color === "mutations" || (S.color === "rmsf" && !rmsf) || !pr.plddt) {
@@ -83,6 +85,8 @@ function render(payload) {
     if (ca) viewer.addLabel(ca.resn + r, { position: ca, fontSize: 11, backgroundColor: "#2a1a2a", backgroundOpacity: 0.8, fontColor: "#f3c6f3" });
   }
   if (S.pickedRes != null) viewer.addStyle({ resi: S.pickedRes }, { sphere: { radius: 0.5, color: "#3fc1b0" } });
+  const range = selectionResidues();
+  if (range.length) viewer.addStyle({ resi: range }, { sphere: { radius: 0.45, color: "#ffb347" } });
   const n = viewer.getNumFrames ? viewer.getNumFrames() : frames.length;
   $("frameSlider").max = Math.max(0, n - 1); $("frameSlider").value = 0;
   $("frameSlider").disabled = $("playBtn").disabled = n < 2;
@@ -105,7 +109,7 @@ async function refreshView(force) {
   const st = S.state; if (!st) return;
   const sel = S.selected && st.nodes.find((n) => n.name === S.selected);
   const showResult = S.mode === "auto" && sel && (sel.status === "computed" || sel.status === "cached") &&
-    ["structure", "mutant_structure", "md", "stability"].includes(sel.kind);
+    ["structure", "mutant_structure", "md", "stability", "md_region"].includes(sel.kind);
   const key = (showResult ? "node:" + sel.name + ":" + sel.key : "preview:" + st.revision + ":" + (sel ? sel.variant : "")) + ":" + S.color + ":" + S.pickedRes;
   if (!force && key === S.lastShownKey) return;
   S.lastShownKey = key;
@@ -113,9 +117,17 @@ async function refreshView(force) {
   if (showResult) {
     const v = await api("/api/node?name=" + encodeURIComponent(sel.name));
     S.view = v;
-    render({ pdb: v.pdb, frames: v.frames, per_residue: v.per_residue, mutated: v.mutated, ddg: v.stability });
+    const pr = Object.assign({}, v.per_residue || {});
+    let regionNote = "";
+    if (v.region) { // refined region: colour the region's RMSF, grey out the rest
+      const vals = (pr.rmsf || []).map((x) => (x == null ? NaN : x));
+      pr.rmsf = vals;
+      S.color = S.color === "mutations" ? S.color : "rmsf";
+      regionNote = " · refined residues " + v.region.start + "–" + v.region.end + (v.region.fake ? " · FAKE demo backend, no physics" : "") + " (others grey)";
+    }
+    render({ pdb: v.pdb, frames: v.frames, per_residue: pr, mutated: v.mutated, ddg: v.stability });
     banner.className = "banner result";
-    banner.textContent = "Result · " + v.name + " · " + (v.summary || "") + " · uncertainty " + fmtU(v.uncertainty) + " · " + v.fidelity + (v.status === "cached" ? " (from cache)" : "");
+    banner.textContent = "Result · " + v.name + " · " + (v.summary || "") + " · uncertainty " + fmtU(v.uncertainty) + " · " + v.fidelity + (v.status === "cached" ? " (from cache)" : "") + regionNote;
     $("crumb").textContent = v.name;
   } else {
     const p = await api("/api/preview");
@@ -133,7 +145,7 @@ async function refreshView(force) {
 const fmtU = (u) => (u == null ? "–" : u.toFixed(2));
 
 // ---------------------------------------------------------------- panels
-const KIND = { scale_cell: "scale", scale_tissue: "scale", scale_organism: "scale", sequence: "seq", mutation: "edit", structure: "fold", mutant_structure: "rebuild", md: "md", stability: "ΔΔG" };
+const KIND = { md_region: "refine", scale_cell: "scale", scale_tissue: "scale", scale_organism: "scale", sequence: "seq", mutation: "edit", structure: "fold", mutant_structure: "rebuild", md: "md", stability: "ΔΔG" };
 const STATUS_TEXT = { not_modeled: "not modeled yet", computed: "computed", cached: "cached", stale: "stale", not_computed: "not computed", error: "error", blocked: "blocked" };
 
 function renderTree() {
@@ -233,10 +245,117 @@ function renderSeq() {
   for (const v of variants) for (const m of v.mutations) mut.set(+m.slice(1, -1), m);
   $("seqstrip").innerHTML = [...seq].map((c, i) => {
     const n = i + 1, m = mut.get(n);
-    return '<span class="res' + (m ? " mut" : "") + (n === S.pickedRes ? " pick" : "") + (n % 10 === 0 || n === 1 ? " tick" : "") + '" data-n="' + n + '" title="' + c + n + (m ? " → " + m : "") + '">' + (m ? m.slice(-1) : c) + "</span>";
+    const inRange = S.region && n >= Math.min(S.region.a, S.region.b) && n <= Math.max(S.region.a, S.region.b);
+    return '<span class="res' + (m ? " mut" : "") + (n === S.pickedRes ? " pick" : "") + (inRange ? " range" : "") + (n % 10 === 0 || n === 1 ? " tick" : "") + '" data-n="' + n + '" title="' + c + n + (m ? " → " + m : "") + '">' + (m ? m.slice(-1) : c) + "</span>";
   }).join("");
 }
-$("seqstrip").onclick = (e) => { const n = e.target.dataset && e.target.dataset.n; if (n) pickResidue(+n); };
+$("seqstrip").onclick = (e) => {
+  const n = e.target.dataset && e.target.dataset.n; if (!n) return;
+  if (S.dragged) { S.dragged = false; return; }
+  if (e.shiftKey) selectRegion(+n, true); else pickResidue(+n);
+};
+let dragStart = null;
+$("seqstrip").onmousedown = (e) => { const n = e.target.dataset && e.target.dataset.n; if (n && !e.shiftKey && e.button === 0) { dragStart = +n; S.dragged = false; } };
+$("seqstrip").onmouseover = (e) => {
+  if (dragStart == null || !(e.buttons & 1)) return;
+  const n = e.target.dataset && e.target.dataset.n;
+  if (n && +n !== dragStart) { S.dragged = true; S.region = { a: dragStart, b: +n }; S.regionAnchor = dragStart; renderSeq(); renderRefineBar(); highlightRange(); }
+};
+document.addEventListener("mouseup", () => { dragStart = null; });
+
+// ---------------------------------------------------------------- click-to-refine
+S.region = null; S.regionAnchor = null; S.refineJob = null;
+function selectionResidues() {
+  if (!S.region) return [];
+  const a = Math.min(S.region.a, S.region.b), b = Math.max(S.region.a, S.region.b), out = [];
+  for (let n = a; n <= b; n++) out.push(n);
+  return out;
+}
+function highlightRange() { S.lastShownKey = null; refreshView(true); }
+function selectRegion(n, extend) {
+  if (extend && S.regionAnchor != null) S.region = { a: S.regionAnchor, b: n };
+  else { S.region = { a: n, b: n }; S.regionAnchor = n; }
+  renderSeq(); renderRefineBar(); highlightRange();
+}
+function refineGroup() {
+  const st = S.state, sel = S.selected && st.nodes.find((n) => n.name === S.selected);
+  return sel && sel.variant ? sel.variant : st.document.target.name;
+}
+function renderRefineBar() {
+  const bar = $("refineBar");
+  if (!S.state || !S.region) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const r = selectionResidues(), g = refineGroup(), seq = S.state.document.target.sequence;
+  $("refineSel").textContent = (r.length === 1 ? "res " + r[0] : "res " + r[0] + "–" + r[r.length - 1]) + " (" + r.length + " residue" + (r.length > 1 ? "s" : "") + ") · " +
+    seq.slice(r[0] - 1, r[r.length - 1]);
+  $("refineGroup").textContent = g;
+  const methods = S.state.refine_methods || [];
+  const sel = $("refineMethod"), keep = sel.value;
+  sel.innerHTML = methods.map((m) => '<option value="' + m.id + '"' + (m.available ? "" : " disabled") + ">" + esc(m.label) + "</option>").join("");
+  if (keep && methods.some((m) => m.id === keep && m.available)) sel.value = keep;
+  const m = methods.find((x) => x.id === sel.value);
+  $("refineNote").textContent = m ? (m.note || "") + (r.length === 1 ? " · shift-click another residue to extend" : "") : "";
+  $("refineBtn").disabled = !m || !m.available;
+}
+$("refineMethod").onchange = () => renderRefineBar();
+$("refineClear").onclick = () => { S.region = null; S.regionAnchor = null; renderSeq(); renderRefineBar(); highlightRange(); };
+$("refineBtn").onclick = () => guarded(async () => {
+  const r = selectionResidues();
+  const res = await api("/api/refine", { group: refineGroup(), start: r[0], end: r[r.length - 1], method: $("refineMethod").value });
+  S.refineJob = res.job.id;
+  toast((res.added ? "Spawned " : "Re-running ") + res.node + " as " + res.job.id, true);
+  applyState(res.state);
+  startJobPoll();
+});
+
+// ---------------------------------------------------------------- jobs panel
+const JOB_ACTIVE = ["queued", "running"];
+function renderJobs(jobs) {
+  const box = $("jobs");
+  jobs = jobs || [];
+  const active = jobs.filter((j) => JOB_ACTIVE.includes(j.status)).length;
+  $("jobsCount").textContent = jobs.length ? jobs.length + " job" + (jobs.length > 1 ? "s" : "") + (active ? " · " + active + " active" : "") : "";
+  if (!jobs.length) { box.innerHTML = '<div class="pad muted small">No jobs yet. Run, Run adaptive and Refine selection submit jobs here.</div>'; return; }
+  box.innerHTML = jobs.map((j) => {
+    const pct = Math.round((j.progress || 0) * 100);
+    const what = j.kind === "refine" ? "Refine " + j.target.join(", ") : j.kind === "adaptive" ? "Adaptive run" : "Run " + (j.target.length ? j.target.join(", ") : "all");
+    const when = j.elapsed_s != null ? j.elapsed_s.toFixed(1) + " s" : "";
+    const nodes = Object.entries(j.nodes || {}).filter(([, v]) => v.status !== "pending");
+    return '<div class="job ' + j.status + '" data-job="' + esc(j.id) + '"><div class="top"><span class="chip ' + j.status + '">' + j.status + '</span><span class="lbl" title="' + esc(what) + '">' + esc(what) + '</span>' +
+      (JOB_ACTIVE.includes(j.status) ? '<button class="btn danger" data-cancel="' + esc(j.id) + '">Cancel</button>' : "") + '</div>' +
+      '<div class="bar"><div style="width:' + pct + '%"></div></div>' +
+      '<div class="muted">' + pct + "% · " + esc(j.stage || "") + (j.status === "queued" && j.queue_position ? " (position " + j.queue_position + ")" : "") + (when ? " · " + when : "") + " · " + esc(j.backend_kind) + "</div>" +
+      (j.error ? '<div class="err">' + esc(j.error.slice(0, 200)) + "</div>" : "") +
+      (j.status === "canceled" && j.cancel_latency_s != null ? '<div class="muted">stopped ' + j.cancel_latency_s.toFixed(1) + " s after Cancel</div>" : "") +
+      (j.kind === "refine" && j.status === "completed" ? '<div><a href="#" data-open="' + esc(j.target[0]) + '">show refined region</a></div>' : "") +
+      (nodes.length && j.status === "running" ? '<div class="muted small">' + nodes.map(([n, v]) => esc(n) + ": " + v.status + (v.status === "running" ? " " + Math.round(v.progress * 100) + "%" : "")).join(" · ") + "</div>" : "") +
+      "</div>";
+  }).join("");
+}
+$("jobs").onclick = (e) => {
+  const c = e.target.closest("[data-cancel]"), o = e.target.closest("[data-open]");
+  if (c) guarded(async () => { await api("/api/jobs/" + encodeURIComponent(c.dataset.cancel) + "/cancel", {}); startJobPoll(); });
+  if (o) { e.preventDefault(); select(o.dataset.open); }
+};
+let jobPoll = null, jobsWereActive = false;
+function startJobPoll() { if (!jobPoll) jobPoll = setInterval(pollJobs, 700); pollJobs(); }
+async function pollJobs() {
+  try {
+    const st = await api("/api/state");
+    applyState(st);
+    const active = (st.jobs || []).some((j) => JOB_ACTIVE.includes(j.status)) || st.run.running;
+    if (!active && jobPoll) {
+      clearInterval(jobPoll); jobPoll = null;
+      if (jobsWereActive && S.refineJob) {
+        const j = (st.jobs || []).find((x) => x.id === S.refineJob);
+        if (j && j.status === "completed") { S.selected = j.target[0]; S.lastShownKey = null; applyState(await api("/api/state")); }
+        S.refineJob = null;
+      }
+    }
+    jobsWereActive = active;
+  } catch (e) { /* transient */ }
+}
+
 
 function pickResidue(n) {
   S.pickedRes = n;
@@ -278,12 +397,16 @@ function applyState(st) {
   S.state = st;
   if (S.selected && !st.nodes.find((n) => n.name === S.selected)) S.selected = null;
   renderTree(); renderHistory(); renderForms(); renderNodeCard(); refreshView();
+  renderJobs(st.jobs); renderRefineBar();
+  if ((st.jobs || []).some((j) => JOB_ACTIVE.includes(j.status))) startJobPoll();
   const run = st.run, pill = $("runPill");
   const failed = Object.keys(run.failed || {}).length;
   pill.className = "pill " + (run.running ? "running" : run.finished ? (failed ? "failed" : "done") : "idle");
   pill.textContent = run.running ? (run.mode === "adaptive" ? "adaptive · " : "") + "running " + (run.current || "") : run.finished ? (failed ? failed + " failed" : run.adaptive ? "adaptive done · " + run.adaptive.counts.md_calls + " MD run, " + run.adaptive.counts.md_avoided + " avoided" : "done · " + run.computed.length + " computed, " + run.reused.length + " reused") : "idle — nothing computed this session";
   $("cancelBtn").hidden = !run.running;
-  $("runAllBtn").disabled = $("runSelBtn").disabled = $("runAdaptiveBtn").disabled = run.running;
+  const busy = run.running || (st.jobs || []).some((j) => JOB_ACTIVE.includes(j.status));
+  $("runAllBtn").disabled = $("runSelBtn").disabled = $("runAdaptiveBtn").disabled = busy;
+  $("cancelBtn").hidden = !busy;
   renderAdaptive(run);
   const selNode = S.selected && st.nodes.find((n) => n.name === S.selected);
   if (!selNode || selNode.status === "not_modeled") $("runSelBtn").disabled = true;
@@ -372,14 +495,14 @@ async function load() { applyState(await api("/api/state")); }
 function select(name) { S.selected = name; S.lastShownKey = null; S._formVariant = null; applyState(S.state); }
 const edit = (op) => guarded(async () => { const r = await api("/api/edit", op); toast(r.label, true); applyState(r.state); });
 
-$("runAllBtn").onclick = () => guarded(async () => applyState((await api("/api/execute", {})).state));
+$("runAllBtn").onclick = () => guarded(async () => { applyState((await api("/api/jobs", { kind: "run" })).state); startJobPoll(); });
 $("runAdaptiveBtn").onclick = () => guarded(async () => {
   const num = (id) => ($(id).value === "" ? null : Number($(id).value));
   const adaptive = { seed_count: num("adSeed") ?? 1, md_per_round: num("adPer") ?? 1 };
   if (num("adBudget") !== null) adaptive.max_md_calls = num("adBudget");
-  applyState((await api("/api/execute", { adaptive })).state);
+  applyState((await api("/api/jobs", { kind: "adaptive", adaptive })).state); startJobPoll();
 });
-$("runSelBtn").onclick = () => guarded(async () => applyState((await api("/api/execute", { targets: [S.selected] })).state));
+$("runSelBtn").onclick = () => guarded(async () => { applyState((await api("/api/jobs", { kind: "run", targets: [S.selected] })).state); startJobPoll(); });
 $("cancelBtn").onclick = () => guarded(() => api("/api/cancel", {}));
 $("undoBtn").onclick = () => guarded(async () => applyState((await api("/api/undo", {})).state));
 $("redoBtn").onclick = () => guarded(async () => applyState((await api("/api/redo", {})).state));

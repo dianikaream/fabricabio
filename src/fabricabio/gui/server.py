@@ -22,6 +22,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from ..design.document import DesignDocument, DesignError
+from ..design.jobs import JobManager
 from ..design.session import DesignSession
 from ..design.views import jsonable, node_view, preview, scale_overview
 
@@ -37,6 +38,7 @@ class Workspace:
         self.designs_dir = designs_dir.resolve()
         self.saved_revision = session.revision
         self._thread: threading.Thread | None = None
+        self.jobs = JobManager(session)
 
     def design_path(self, name: str) -> Path:
         candidate = (self.designs_dir / name).resolve()
@@ -54,8 +56,47 @@ class Workspace:
             "history": s.history(),
             "nodes": s.status(),
             "run": s.run.to_dict(),
+            "jobs": self.jobs.list()[:20],
+            "refine_methods": self.refine_methods(),
             "designs": sorted(p.name for p in self.designs_dir.glob("*.json")),
         }
+
+    def busy(self) -> bool:
+        return bool(self.session.run.running or (self._thread and self._thread.is_alive())
+                    or self.jobs.active())
+
+    def refine_methods(self) -> list[dict[str, Any]]:
+        """Higher-fidelity choices offered by click-to-refine, labelled honestly."""
+        md = self.session.doc.md
+        fake = md.backend == "fake"
+        region_ok = fake or (md.backend == "openmm" and md.solvent == "implicit")
+        return [
+            {"id": "region_md", "available": region_ok,
+             "label": ("Region-only MD (FAKE demo backend, no physics)" if fake
+                        else "Region-only MD (region + buffer shell)"),
+             "note": ("" if region_ok else
+                      "region-only MD needs the openmm backend with implicit solvent")},
+            {"id": "full_md", "available": bool(md.enabled),
+             "label": ("Full-structure MD, region read out (FAKE demo backend, no physics)"
+                        if fake else "Full-structure MD, region read out"),
+             "note": "costs a full MD run of the structure (reused if already cached)"},
+        ]
+
+    def refine(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Register a refinement study and submit it as a job."""
+        try:
+            start, end = int(body["start"]), int(body["end"])
+        except (KeyError, TypeError, ValueError):
+            raise DesignError("refine needs whole residue numbers start and end") from None
+        if start > end:
+            start, end = end, start
+        method = body.get("method") or "region_md"
+        group = body.get("group") or None
+        node, added = self.session.add_refinement(group, start, end, method)
+        job = self.jobs.submit("refine", [node], {"group": group, "start": start, "end": end,
+                                                  "method": method})
+        return {"ok": True, "node": node, "added": added, "job": self.jobs.snapshot(job.id),
+                "state": self.state()}
 
     def execute(
         self, targets: list[str] | None, wait: bool, adaptive: dict[str, Any] | None = None
@@ -63,7 +104,7 @@ class Workspace:
         """Run nodes. With adaptive (a dict of options, possibly empty) the fidelity
         controller decides where MD is spent (DesignSession.run_adaptive) instead of
         computing every requested node."""
-        if self.session.run.running or (self._thread and self._thread.is_alive()):
+        if self.busy():
             raise DesignError("a run is already in progress")
         if adaptive is not None:
             policy, options = adaptive_options(adaptive)
@@ -185,6 +226,10 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                 if url.path == "/api/adaptive":
                     report = ws.session.adaptive_report
                     return self._json({"report": None if report is None else report.to_dict()})
+                if url.path == "/api/jobs":
+                    return self._json({"jobs": ws.jobs.list()})
+                if url.path.startswith("/api/jobs/"):
+                    return self._json({"job": ws.jobs.snapshot(url.path[len("/api/jobs/"):])})
                 if url.path == "/api/node":
                     return self._json(node_view(ws.session, query.get("name", "")))
                 if url.path == "/api/design":
@@ -205,6 +250,32 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json({"ok": s.undo(), "state": ws.state()})
                 if url.path == "/api/redo":
                     return self._json({"ok": s.redo(), "state": ws.state()})
+                if url.path == "/api/jobs":
+                    kind = body.get("kind") or ("adaptive" if body.get("adaptive") else "run")
+                    targets = body.get("targets") or None
+                    params: dict[str, Any] = {}
+                    if kind == "adaptive":
+                        adaptive = body.get("adaptive")
+                        adaptive = {} if adaptive in (None, True) else adaptive
+                        if not isinstance(adaptive, dict):
+                            raise DesignError("adaptive must be true or an object of options")
+                        policy, options = adaptive_options(adaptive)
+                        params = dict(options)
+                        if policy is not None:
+                            params["_policy"] = policy
+                    elif kind != "run":
+                        raise DesignError("job kind must be 'run' or 'adaptive' "
+                                          "(use /api/refine for refinements)")
+                    job = ws.jobs.submit(kind, targets, params)
+                    if body.get("wait"):
+                        ws.jobs.wait(job.id)
+                    return self._json({"ok": True, "job": ws.jobs.snapshot(job.id),
+                                       "state": ws.state()})
+                if url.path.startswith("/api/jobs/") and url.path.endswith("/cancel"):
+                    job_id = url.path[len("/api/jobs/"):-len("/cancel")]
+                    return self._json({"ok": True, "job": ws.jobs.cancel(job_id)})
+                if url.path == "/api/refine":
+                    return self._json(ws.refine(body))
                 if url.path == "/api/execute":
                     targets = body.get("targets") or None
                     adaptive = body.get("adaptive")
@@ -218,6 +289,7 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json({"ok": True, "state": ws.state()})
                 if url.path == "/api/cancel":
                     s.cancel()
+                    ws.jobs.cancel_all()
                     return self._json({"ok": True})
                 if url.path == "/api/save":
                     name = body.get("file") or (ws.path.name if ws.path else None)

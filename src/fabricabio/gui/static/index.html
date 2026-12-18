@@ -27,7 +27,7 @@
   <button class="btn" id="runSelBtn" title="Compute the selected node and what it needs">Run selected</button>
   <button class="btn" id="runAdaptiveBtn" title="Let the fidelity controller decide where MD is spent (cheap tiers first, MD only where it says so)">Run adaptive</button>
   <button class="btn primary" id="runAllBtn" title="Compute every stale / not computed node">▶ Run all</button>
-  <button class="btn danger" id="cancelBtn" hidden>Stop after current node</button>
+  <button class="btn danger" id="cancelBtn" hidden>Cancel run</button>
 </header>
 
 <nav class="tabs" role="tablist" aria-label="Workspace tabs">
@@ -48,6 +48,10 @@
     <section class="panel grow">
       <div class="panel-h">Feature tree <span class="muted small" id="treeCount"></span></div>
       <div id="tree" class="tree"></div>
+    </section>
+    <section class="panel jobs">
+      <div class="panel-h">Jobs <span class="muted small" id="jobsCount"></span></div>
+      <div id="jobs" class="joblist"><div class="pad muted small">No jobs yet. Run, Run adaptive and Refine selection submit jobs here.</div></div>
     </section>
     <section class="panel hist">
       <div class="panel-h">History</div>
@@ -74,8 +78,16 @@
       <input type="range" id="frameSlider" min="0" max="0" value="0" disabled />
       <span id="frameLabel" class="muted small">no trajectory — run MD to animate</span>
     </div>
+    <div class="refinebar" id="refineBar" hidden>
+      <span class="muted small">Selection</span> <b id="refineSel" class="mono"></b>
+      <span class="muted small">on</span> <b id="refineGroup" class="mono"></b>
+      <select id="refineMethod" title="Higher-fidelity study to spawn for the selected residues"></select>
+      <button class="btn primary" id="refineBtn">Refine selection</button>
+      <button class="btn" id="refineClear">Clear</button>
+      <span class="muted small" id="refineNote"></span>
+    </div>
     <div class="seqstrip-wrap">
-      <div class="panel-h small">Sequence <span class="muted small">click a residue to start a mutation</span></div>
+      <div class="panel-h small">Sequence <span class="muted small">click a residue to start a mutation · shift-click or drag to select a region to refine (also shift-click or Ctrl-click in 3D)</span></div>
       <div id="seqstrip" class="seqstrip"></div>
     </div>
   </section>

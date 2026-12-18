@@ -60,3 +60,24 @@
 .scard .nomodel{border:1px dashed var(--border2);border-radius:6px;padding:8px;color:var(--muted);font-size:12px;margin:8px 0}
 svg.spark{width:100%;height:46px}
 [hidden]{display:none!important}
+
+/* jobs panel */
+.joblist { max-height: 230px; overflow: auto; }
+.job { padding: 6px 10px; border-bottom: 1px solid #232a31; font-size: 12px; }
+.job .top { display: flex; gap: 6px; align-items: center; }
+.job .top .lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job .bar { height: 6px; background: #232a31; border-radius: 3px; margin: 4px 0; overflow: hidden; }
+.job .bar > div { height: 100%; background: #3fc1b0; transition: width .3s; }
+.job.failed .bar > div { background: #d64545; }
+.job.canceled .bar > div { background: #8b98a5; }
+.chip.queued { background: #2b3440; color: #b8c4d0; }
+.chip.running { background: #1d3b46; color: #7fe0d0; }
+.chip.completed { background: #1d3a2a; color: #7fd6a0; }
+.chip.canceled { background: #33383d; color: #b0b8c0; }
+.chip.failed { background: #46201f; color: #ff9a90; }
+.job .btn { padding: 1px 7px; font-size: 11px; }
+/* click-to-refine */
+.refinebar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 10px; background: #14232a; border-top: 1px solid #23404a; }
+.refinebar[hidden] { display: none; }
+.seqstrip .res.range { outline: 2px solid #3fc1b0; outline-offset: -1px; background: #1d3b46; }
+.seqstrip .res { user-select: none; }

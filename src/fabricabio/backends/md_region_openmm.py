@@ -40,6 +40,7 @@ from typing import Any
 
 import numpy as np
 
+from ..engine.control import checkpoint, step_chunks
 from .md_base import MDSettings
 from .md_region_base import RegionTrajectory, select_region
 
@@ -169,12 +170,16 @@ class OpenMMRegionBackend:
                              props)
         sim.context.setPositions(pos)
         t1 = time.perf_counter()
+        checkpoint("minimizing")
         sim.minimizeEnergy()
         sim.context.setVelocitiesToTemperature(kelvin, settings.seed)
-        sim.step(round(settings.equilibration_ps * 1000.0 / settings.timestep_fs))
+        checkpoint("equilibrating")
+        step_chunks(sim, round(settings.equilibration_ps * 1000.0 / settings.timestep_fs),
+                    settings.steps_per_frame, "equilibrating")
         t2 = time.perf_counter()
         frames = []
-        for _ in range(settings.n_frames):
+        for index in range(settings.n_frames):
+            checkpoint(f"region MD frame {index}/{settings.n_frames}", index, settings.n_frames)
             sim.step(settings.steps_per_frame)
             state = sim.context.getState(getPositions=True)
             frames.append(np.asarray(state.getPositions(asNumpy=True)

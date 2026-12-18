@@ -22,6 +22,8 @@ from typing import Any
 
 import numpy as np
 
+from ..engine.control import checkpoint as cancel_point
+from ..engine.control import step_chunks
 from .md_base import MDSettings, Trajectory
 from .md_checkpoint import RunCheckpoint, run_fingerprint
 
@@ -204,9 +206,13 @@ class OpenMMBackend:
         else:
             # 4. Minimize, equilibrate.
             simulation.context.setPositions(positions)
+            cancel_point("minimizing")
             simulation.minimizeEnergy()
             simulation.context.setVelocitiesToTemperature(kelvin, settings.seed)
-            simulation.step(round(settings.equilibration_ps * 1000.0 / settings.timestep_fs))
+            cancel_point("equilibrating")
+            step_chunks(simulation,
+                        round(settings.equilibration_ps * 1000.0 / settings.timestep_fs),
+                        settings.steps_per_frame, "equilibrating")
             start = 0
             save_progress(0)
 
@@ -227,6 +233,8 @@ class OpenMMBackend:
         # 5. Production.
         started = time.perf_counter()
         for index in range(start, settings.n_frames):
+            cancel_point(f"MD frame {index - start}/{settings.n_frames - start}",
+                       index - start, settings.n_frames - start)
             simulation.step(settings.steps_per_frame)
             state = simulation.context.getState(getPositions=True)
             all_positions = np.asarray(state.getPositions(asNumpy=True).value_in_unit(unit.angstrom))

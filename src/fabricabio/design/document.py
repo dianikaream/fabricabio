@@ -260,6 +260,49 @@ class ScalesSpec:
             raise DesignError(f"malformed scales: {error}") from None
 
 
+REFINE_METHODS = ("region_md", "full_md")
+
+
+@dataclass(frozen=True)
+class RefinementSpec:
+    """A click-to-refine study: a higher-fidelity MD study of residues start..end
+    (1-based, inclusive, in the target's numbering) of one structure.
+
+    group: the target name (wild type) or a variant name.
+    method: "region_md" (region-only MD: the region plus a buffer shell) or
+        "full_md" (the structure's full MD run, read out for the region).
+    """
+
+    group: str
+    start: int
+    end: int
+    method: str = "region_md"
+
+    @property
+    def name(self) -> str:
+        return f"{self.group}/refine/{self.start}-{self.end}/{self.method}"
+
+    def validated(self, doc: DesignDocument) -> RefinementSpec:
+        groups = [doc.target.name, *(v.name for v in doc.variants)]
+        if self.group not in groups:
+            raise DesignError(f"refinement: no structure named {self.group!r} in this design")
+        if self.method not in REFINE_METHODS:
+            raise DesignError(f"refinement method must be one of {REFINE_METHODS}")
+        for label, value in (("start", self.start), ("end", self.end)):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise DesignError(f"refinement {label} must be a whole residue number")
+        if self.start < 1 or self.end < self.start or self.end > len(doc.target.sequence):
+            raise DesignError(
+                f"refinement residues must satisfy 1 <= start <= end <= "
+                f"{len(doc.target.sequence)} (got {self.start}-{self.end})"
+            )
+        if doc.target.molecule != "protein":
+            raise DesignError("refinements currently support proteins only")
+        if not doc.md.enabled:
+            raise DesignError("refinements need MD: enable md")
+        return self
+
+
 @dataclass(frozen=True)
 class DesignDocument:
     name: str
@@ -271,6 +314,8 @@ class DesignDocument:
     description: str = ""
     # Optional in files: designs written before the Scale tab load with the defaults.
     scales: ScalesSpec = field(default_factory=ScalesSpec)
+    # Optional in files: click-to-refine studies spawned from the workspace.
+    refinements: tuple[RefinementSpec, ...] = ()
 
     # -- validation ------------------------------------------------------------
 
@@ -290,6 +335,11 @@ class DesignDocument:
         md = self.md.validated()
         stability = self.stability.validated()
         scales = self.scales.validated()
+        refinements = tuple(r.validated(replace(self, target=target, variants=variants, md=md))
+                            for r in self.refinements)
+        names = [r.name for r in refinements]
+        if len(set(names)) != len(names):
+            raise DesignError("duplicate refinement studies")
         if target.molecule != "protein" and (variants or md.enabled):
             raise DesignError("structure, MD and stability currently support proteins only")
         if stability.enabled and not md.enabled:
@@ -299,6 +349,7 @@ class DesignDocument:
         return replace(
             self, name=self.name.strip(), target=target, structure=structure,
             variants=variants, md=md, stability=stability, scales=scales,
+            refinements=refinements,
         )
 
     def variant(self, name: str) -> Variant:
@@ -320,6 +371,7 @@ class DesignDocument:
             "md": asdict(self.md),
             "stability": asdict(self.stability),
             "scales": asdict(self.scales),
+            **({"refinements": [asdict(r) for r in self.refinements]} if self.refinements else {}),
         }
 
     @classmethod
@@ -342,6 +394,9 @@ class DesignDocument:
                 md=MDSpec(**data.get("md", {})),
                 stability=StabilitySpec(**data.get("stability", {})),
                 scales=ScalesSpec.from_dict(data.get("scales", {})),
+                refinements=tuple(
+                    RefinementSpec(**r) for r in data.get("refinements", [])
+                ),
             )
         except (KeyError, TypeError) as error:
             raise DesignError(f"malformed design: {error}") from None

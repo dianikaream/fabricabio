@@ -17,6 +17,7 @@ from ..backends.fake import FakeStructureBackend
 from ..backends.folder import sequence_key
 from ..engine import Result
 from ..features.md import MDData
+from ..features.md_region import RegionMDData
 from ..features.metabolic import MetabolicData
 from ..features.sequence import SequenceData, parse_mutation
 from ..features.stability import StabilityData
@@ -57,6 +58,13 @@ def summarize(kind: str, result: Result) -> dict[str, Any]:
     elif isinstance(v, StabilityData):
         unit = "kcal/mol" if v.calibrated else "raw units"
         out["summary"] = f"ddG {v.ddg_kcal:+.2f} +/- {v.sigma_kcal:.2f} {unit}"
+    elif isinstance(v, RegionMDData):
+        mean = float(np.mean(v.rmsf_angstrom)) if v.rmsf_angstrom else float("nan")
+        fake = " · FAKE demo" if v.backend.startswith("fake") else ""
+        out["summary"] = (
+            f"region RMSF mean {mean:.2f} A over {len(v.residues)} residues, "
+            f"{v.production_ps:g} ps ({v.executor}){fake}"
+        )
     elif isinstance(v, MetabolicData):
         pct = 100.0 * v.relative_objective_mean
         out["summary"] = (
@@ -177,6 +185,27 @@ def node_view(session, name: str) -> dict[str, Any]:
         if v.s2_nh is not None:
             out["per_residue"]["s2"] = [None if s is None else float(s) for s in v.s2_nh]
         out["series"] = {"time_ps": list(v.time_ps), "rmsd": list(v.rmsd_angstrom)}
+    elif isinstance(v, RegionMDData):
+        structure = session.result(f"{info.group}/structure")
+        out["per_residue"] = {}
+        if structure is not None and hasattr(structure.value, "pdb"):
+            out["pdb"] = structure.value.pdb
+            out["per_residue"]["plddt"] = list(structure.value.plddt)
+        n = v.n_residues
+        rmsf: list[float | None] = [None] * n
+        for i, x in zip(v.residues, v.rmsf_angstrom, strict=True):
+            if 0 <= i < n:
+                rmsf[i] = float(x)
+        out["per_residue"]["rmsf"] = rmsf
+        out["region"] = {
+            "start": min(v.residues) + 1, "end": max(v.residues) + 1,
+            "residues": [i + 1 for i in v.residues],
+            "rmsf": [float(x) for x in v.rmsf_angstrom],
+            "mean_rmsf": _f(float(np.mean(v.rmsf_angstrom)), 3),
+            "executor": v.executor, "backend": v.backend,
+            "fake": v.backend.startswith("fake"),
+            "production_ps": v.production_ps,
+        }
     elif isinstance(v, StabilityData):
         mut_structure = session.result(f"{info.variant}/structure")
         if mut_structure is not None:
