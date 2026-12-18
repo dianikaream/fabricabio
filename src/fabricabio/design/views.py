@@ -144,8 +144,9 @@ _PLANNED = {
     "cell": "Pathway and logical-network models are planned for Milestones 3 and 6.",
     "tissue": "Concept only: no model in the current plan. The level is here so a design can "
     "record its tissue context.",
-    "organism": "Optional parametric Mus musculus (C57BL/6J) allometric model (model='mouse') "
-    "with age scrubbing, MGI trait loci, and +/- 1sigma uncertainty envelopes.",
+    "organism": "Optional parametric allometric organism models: Mus musculus (C57BL/6J, model='mouse') "
+    "and Oryctolagus cuniculus (New Zealand White / European rabbit, model='rabbit'), "
+    "with age scrubbing, published trait loci, and +/- 1sigma uncertainty envelopes.",
 }
 
 

@@ -45,7 +45,15 @@
   <div id="scaleCards" class="scale-cards"></div>
   <div class="panel org-panel" id="mouseOrganismPanel">
     <div class="panel-h">
-      <span>Organism-scale Parametric 3D Model: <i>Mus musculus</i> (C57BL/6J) <span class="muted small" id="orgMetaInfo"></span></span>
+      <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>Organism-scale Parametric 3D Model:</span>
+        <select id="orgSpecies" class="org-species-select" aria-label="Organism species">
+          <option value="mouse" selected>Mouse (Mus musculus)</option>
+          <option value="rabbit">Rabbit (Oryctolagus cuniculus)</option>
+        </select>
+        <span id="orgSpeciesTitle" class="muted small"><i>Mus musculus</i> (C57BL/6J)</span>
+        <span class="muted small" id="orgMetaInfo"></span>
+      </span>
       <span class="chip modeled" id="orgStageChip">Middle-Aged · 12 mo</span>
     </div>
     <div class="org-scope-banner" id="orgScopeBanner">
@@ -69,7 +77,7 @@
           </div>
         </div>
         <div class="org-chart-card">
-          <div class="org-card-h">Body Mass Growth &amp; Aging Trajectory (0.5–30 mo, shaded ±1σ band)</div>
+          <div class="org-card-h" id="orgChartTitle">Body Mass Growth &amp; Aging Trajectory (0.5–30 mo, shaded ±1σ band)</div>
           <div id="orgGrowthChart" class="org-growth-chart"></div>
         </div>
       </div>
@@ -94,7 +102,7 @@
         <div class="org-age-box">
           <div class="org-age-head">
             <span>Age (DAG input): <b id="orgAgeVal">12.0 mo</b></span>
-            <span class="org-presets">
+            <span class="org-presets" id="orgPresets">
               <button class="btn small" data-org-age="1">Juvenile 1m</button>
               <button class="btn small" data-org-age="3">Young 3m</button>
               <button class="btn small" data-org-age="12">Middle 12m</button>
@@ -106,7 +114,7 @@
 
         <div class="org-loci-box">
           <div class="org-card-h">
-            <span>MGI / JAX Trait Loci</span>
+            <span id="orgLociTitle">MGI / JAX Trait Loci</span>
             <button class="btn small" id="orgResetWt" style="margin-left:auto">Reset WT</button>
           </div>
           <div id="orgLociGrid" class="org-loci-grid"></div>

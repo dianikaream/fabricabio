@@ -38,6 +38,7 @@ class BackendRegistry:
             ("cell", "cobra"): self._build_cell_cobra,
             ("cell", "logical"): self._build_cell_logical,
             ("organism", "mouse"): self._build_organism_mouse,
+            ("organism", "rabbit"): self._build_organism_rabbit,
         }
 
     def scale_feature(self, level: str, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any):
@@ -267,6 +268,46 @@ class BackendRegistry:
             input_names.append(cell_node.name)
 
         feat = mouse_organism_feature(
+            "scale/organism",
+            sex=parsed["sex"],
+            age_months=parsed["age_months"],
+            environment=parsed["environment"],
+            genotype=parsed["genotype"],
+            genome_feature=genome_feat,
+            cell_feature=cell_feat,
+        )
+        return feat, input_names
+
+    def _build_organism_rabbit(
+        self, doc: DesignDocument, spec: ScaleLevelSpec, nodes: Any
+    ) -> tuple[Any, list[str]]:
+        """Build an Organism-scale parametric Oryctolagus cuniculus Feature node.
+
+        Parses spec.context (e.g. "female, 48mo, high_energy_diet, HMGA2=dw_het") and
+        wires upstream genome and/or modeled cell nodes if present in the DAG so
+        genome or cell edits invalidate organism morphology automatically.
+        """
+        from ..features.organism_rabbit import (
+            parse_rabbit_organism_context,
+            rabbit_organism_feature,
+        )
+
+        parsed = parse_rabbit_organism_context(spec.context)
+        input_names: list[str] = []
+        genome_feat = None
+        cell_feat = None
+
+        genome_node = nodes.get("genome")
+        if genome_node is not None and getattr(genome_node, "feature", None) is not None:
+            genome_feat = genome_node.feature
+            input_names.append(genome_node.name)
+
+        cell_node = nodes.get("scale/cell")
+        if cell_node is not None and getattr(cell_node, "feature", None) is not None:
+            cell_feat = cell_node.feature
+            input_names.append(cell_node.name)
+
+        feat = rabbit_organism_feature(
             "scale/organism",
             sex=parsed["sex"],
             age_months=parsed["age_months"],

@@ -239,7 +239,10 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                 if url.path == "/api/organism/meta":
                     from .organism_api import organism_meta
 
-                    return self._json(organism_meta())
+                    try:
+                        return self._json(organism_meta(species=query.get("species", "mouse")))
+                    except ValueError as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/genome":
                     return self._json(genome_view(ws.session))
                 if url.path == "/api/genome/export":

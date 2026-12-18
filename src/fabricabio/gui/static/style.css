@@ -147,6 +147,7 @@ svg.spark{width:100%;height:46px}
 
 /* Mouse Organism 3D Panel */
 .org-panel{margin-top:8px}
+.org-species-select{background:var(--panel);color:var(--text);border:1px solid var(--border2);border-radius:5px;padding:2px 8px;font-size:12px;font-weight:600}
 .org-scope-banner{padding:7px 12px;font-size:11.5px;color:#b8c7d4;background:rgba(63,193,176,.07);border-bottom:1px solid var(--border);line-height:1.45}
 .org-layout{display:grid;grid-template-columns:minmax(360px,1.25fr) minmax(320px,1fr);gap:10px;padding:10px 12px}
 @media (max-width:980px){.org-layout{grid-template-columns:1fr}}
