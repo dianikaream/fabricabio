@@ -18,7 +18,7 @@ Done items are checked and ~~crossed out~~. Open items stay unchecked; *partial*
 | 2. Adaptive fidelity controller | In progress: signals, surrogate, adaptive Run and a first calibration check on real GB1 MD done (12 structures, 24 runs); thresholds still the placeholders; ML-potential tier added as an optional fidelity (MACE-OFF23, runs on GB1 in about 1.3 s per energy + forces on a CPU) but its score does not yet help the loop; ranking-signal diagnosis done, no signal ranks structures by error and no surrogate variant beats the mean-profile baseline on this set |
 | 3. Pathway and cell level | Done (first slice): COBRApy FBA/pFBA/FVA node, two-state Boltzmann enzyme ddG -> flux Monte Carlo uncertainty propagation, PRCC/elasticity sensitivity analysis, Cell-scale registry hook (`model="cobra"`), and validation on `e_coli_core` against Price et al. (2018) Keio M9-glucose RB-TnSeq fitness (110 measured genes, Spearman rho +0.54; see `validation/m3_metabolic.md`) |
 | 4. CAD-style interface | In progress: local web workspace with click-to-refine and a local job manager (progress, cancellation inside MD); PySide6/PyVista and remote jobs still open |
-| 5. Scale-up and hardening | Not started |
+| 5. Scale-up and hardening | In progress: C-alpha coarse-grained multi-protein assemblies and Wimley-White implicit membrane slab in OpenMM (~1,940-3,680 ns/day on CPU, validated on `1AY7` and `1AFO`; see `validation/m5_assemblies.md`); explicit-lipid CG (Martini), SBOL, profiling, benchmark suite, and biosecurity review still open |
 | 6. Case study: RA resistance in APL | Not started |
 
 ---
@@ -136,7 +136,7 @@ designs/gb1_demo.json uses the stored GB1 Boltz structure with FAKE mutant/MD/st
 
 ### Milestone 5: Scale-up and hardening
 
-- [ ] Multi-protein assemblies and membrane systems (coarse-grained level)
+- [ ] Multi-protein assemblies and membrane systems (coarse-grained level). *Partial: multi-chain PDB/mmCIF assembly loading, interface contacts, mutations, OpenMM C-alpha Go-like CG dynamics, and a Wimley-White implicit bilayer slab are implemented and validated on `1AY7` and `1AFO` (`validation/m5_assemblies.md`); explicit-lipid CG (e.g. Martini) and CAD UI integration are still open.*
 - [ ] Genome-level editing features and interoperability (SBOL)
 - [ ] Performance profiling and hardware upgrade or cloud-scaling decisions
 - [ ] Documentation and a reproducible benchmark suite

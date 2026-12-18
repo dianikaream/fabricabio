@@ -1,0 +1,309 @@
+{
+  "environment": {
+    "python": "3.11.18",
+    "machine": "x86_64",
+    "threads": 4
+  },
+  "all_atom_reference": {
+    "pdb_id": "1PGB",
+    "n_residues": 56,
+    "solvent": "implicit_gbn2_all_atom",
+    "production_ps": 2.0,
+    "wall_seconds": 109.9,
+    "ns_per_day": 1.57
+  },
+  "systems": {
+    "1AY7_wt": {
+      "n_chains": 2,
+      "n_residues": 185,
+      "n_interface_contacts": 22,
+      "mutations": [],
+      "n_replicas": 3,
+      "production_ps_per_replica": 500.0,
+      "total_production_ns": 1.5,
+      "mean_rmsf_angstrom": 2.979,
+      "per_chain_mean_rmsf_angstrom": {
+        "A": 3.0776,
+        "B": 2.8726
+      },
+      "replica_mean_rmsf_angstrom": [
+        3.1141,
+        3.0159,
+        2.8069
+      ],
+      "interface_contact_retention": 0.7626,
+      "replica_interface_retention": [
+        0.7055,
+        0.8709,
+        0.7114
+      ],
+      "mean_interface_distance_angstrom": 8.3754,
+      "split_half_rmsf_change": 0.2882,
+      "split_half_interface_change": 0.1233,
+      "uncertainty": 0.4925,
+      "signals": [
+        {
+          "kind": "md_convergence",
+          "value": 0.4925,
+          "raw": 0.2882,
+          "units": "relative change between run halves"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.2388,
+          "raw": 0.1569,
+          "units": "angstrom"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.4842,
+          "raw": 0.0939,
+          "units": "contact_retention_fraction"
+        }
+      ],
+      "mean_ns_per_day": 1943.6,
+      "total_wall_seconds": 72.89
+    },
+    "1AY7_interface_clash": {
+      "n_chains": 2,
+      "n_residues": 185,
+      "n_interface_contacts": 22,
+      "mutations": [
+        "A:R40D",
+        "A:H85D",
+        "A:Y86D",
+        "B:A36D"
+      ],
+      "n_replicas": 3,
+      "production_ps_per_replica": 500.0,
+      "total_production_ns": 1.5,
+      "mean_rmsf_angstrom": 3.1729,
+      "per_chain_mean_rmsf_angstrom": {
+        "A": 3.3318,
+        "B": 3.0016
+      },
+      "replica_mean_rmsf_angstrom": [
+        3.3124,
+        2.9932,
+        3.2132
+      ],
+      "interface_contact_retention": 0.6353,
+      "replica_interface_retention": [
+        0.7164,
+        0.5932,
+        0.5964
+      ],
+      "mean_interface_distance_angstrom": 9.6432,
+      "split_half_rmsf_change": 0.2779,
+      "split_half_interface_change": 0.0282,
+      "uncertainty": 0.4925,
+      "signals": [
+        {
+          "kind": "md_convergence",
+          "value": 0.4925,
+          "raw": 0.2779,
+          "units": "relative change between run halves"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.2463,
+          "raw": 0.1634,
+          "units": "angstrom"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.4125,
+          "raw": 0.0702,
+          "units": "contact_retention_fraction"
+        }
+      ],
+      "mean_ns_per_day": 1944.2,
+      "total_wall_seconds": 72.84
+    },
+    "1AFO_membrane_on": {
+      "n_chains": 2,
+      "n_residues": 80,
+      "n_interface_contacts": 47,
+      "mutations": [],
+      "n_replicas": 3,
+      "production_ps_per_replica": 500.0,
+      "total_production_ns": 1.5,
+      "mean_rmsf_angstrom": 5.3806,
+      "per_chain_mean_rmsf_angstrom": {
+        "A": 5.483,
+        "B": 5.2781
+      },
+      "replica_mean_rmsf_angstrom": [
+        4.6046,
+        6.5342,
+        5.0029
+      ],
+      "interface_contact_retention": 0.9735,
+      "replica_interface_retention": [
+        0.9779,
+        0.9721,
+        0.9706
+      ],
+      "mean_interface_distance_angstrom": 6.5254,
+      "split_half_rmsf_change": 0.3055,
+      "split_half_interface_change": 0.0157,
+      "uncertainty": 0.6708,
+      "signals": [
+        {
+          "kind": "md_convergence",
+          "value": 0.4925,
+          "raw": 0.3055,
+          "units": "relative change between run halves"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.6708,
+          "raw": 1.0188,
+          "units": "angstrom"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.0368,
+          "raw": 0.0038,
+          "units": "contact_retention_fraction"
+        }
+      ],
+      "mean_ns_per_day": 3677.3,
+      "total_wall_seconds": 38.64,
+      "membrane_metrics": {
+        "mean_tilt_deg": 47.67,
+        "std_tilt_deg": 24.18,
+        "mean_com_z_angstrom": -1.96,
+        "std_com_z_angstrom": 8.48,
+        "core_residue_fraction": 0.819,
+        "mean_transfer_energy_kcal_mol": -5.19,
+        "std_transfer_energy_kcal_mol": 4.52
+      }
+    },
+    "1AFO_membrane_off": {
+      "n_chains": 2,
+      "n_residues": 80,
+      "n_interface_contacts": 47,
+      "mutations": [],
+      "n_replicas": 3,
+      "production_ps_per_replica": 500.0,
+      "total_production_ns": 1.5,
+      "mean_rmsf_angstrom": 4.1709,
+      "per_chain_mean_rmsf_angstrom": {
+        "A": 4.2793,
+        "B": 4.0626
+      },
+      "replica_mean_rmsf_angstrom": [
+        4.0871,
+        4.122,
+        4.3038
+      ],
+      "interface_contact_retention": 0.9712,
+      "replica_interface_retention": [
+        0.974,
+        0.9683,
+        0.9713
+      ],
+      "mean_interface_distance_angstrom": 6.6242,
+      "split_half_rmsf_change": 0.2912,
+      "split_half_interface_change": 0.0094,
+      "uncertainty": 0.4925,
+      "signals": [
+        {
+          "kind": "md_convergence",
+          "value": 0.4925,
+          "raw": 0.2912,
+          "units": "relative change between run halves"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.1888,
+          "raw": 0.1164,
+          "units": "angstrom"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.0279,
+          "raw": 0.0029,
+          "units": "contact_retention_fraction"
+        }
+      ],
+      "mean_ns_per_day": 3770.2,
+      "total_wall_seconds": 37.74,
+      "membrane_metrics": {
+        "mean_tilt_deg": 51.6,
+        "std_tilt_deg": 23.22,
+        "mean_com_z_angstrom": 0.61,
+        "std_com_z_angstrom": 0.81,
+        "core_residue_fraction": 1.0,
+        "mean_transfer_energy_kcal_mol": 5.8,
+        "std_transfer_energy_kcal_mol": 0.65
+      }
+    },
+    "1AFO_4xD_membrane_on": {
+      "n_chains": 2,
+      "n_residues": 80,
+      "n_interface_contacts": 47,
+      "mutations": [
+        "A:I85D",
+        "B:I85D",
+        "A:L75D",
+        "B:L75D"
+      ],
+      "n_replicas": 3,
+      "production_ps_per_replica": 500.0,
+      "total_production_ns": 1.5,
+      "mean_rmsf_angstrom": 4.7512,
+      "per_chain_mean_rmsf_angstrom": {
+        "A": 4.7593,
+        "B": 4.7431
+      },
+      "replica_mean_rmsf_angstrom": [
+        4.7009,
+        4.4214,
+        5.1313
+      ],
+      "interface_contact_retention": 0.9709,
+      "replica_interface_retention": [
+        0.9664,
+        0.963,
+        0.9834
+      ],
+      "mean_interface_distance_angstrom": 6.5494,
+      "split_half_rmsf_change": 0.3863,
+      "split_half_interface_change": 0.0099,
+      "uncertainty": 0.4925,
+      "signals": [
+        {
+          "kind": "md_convergence",
+          "value": 0.4925,
+          "raw": 0.3863,
+          "units": "relative change between run halves"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.417,
+          "raw": 0.3576,
+          "units": "angstrom"
+        },
+        {
+          "kind": "ensemble_disagreement",
+          "value": 0.0986,
+          "raw": 0.0109,
+          "units": "contact_retention_fraction"
+        }
+      ],
+      "mean_ns_per_day": 3688.7,
+      "total_wall_seconds": 38.49,
+      "membrane_metrics": {
+        "mean_tilt_deg": 44.93,
+        "std_tilt_deg": 22.8,
+        "mean_com_z_angstrom": 16.31,
+        "std_com_z_angstrom": 8.7,
+        "core_residue_fraction": 0.404,
+        "mean_transfer_energy_kcal_mol": 4.73,
+        "std_transfer_energy_kcal_mol": 4.89
+      }
+    }
+  }
+}
