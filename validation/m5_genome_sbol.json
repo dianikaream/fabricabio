@@ -1,0 +1,172 @@
+{
+ "input": {
+  "name": "pFBDEM01",
+  "length": 350,
+  "circular": true,
+  "annotations": [
+   [
+    "T7_promoter",
+    "promoter",
+    46,
+    64,
+    1
+   ],
+   [
+    "RBS",
+    "rbs",
+    70,
+    76,
+    1
+   ],
+   [
+    "demo_cds",
+    "cds",
+    91,
+    178,
+    1
+   ],
+   [
+    "T7_terminator",
+    "terminator",
+    182,
+    230,
+    1
+   ],
+   [
+    "ori",
+    "origin",
+    278,
+    318,
+    1
+   ],
+   [
+    "origin_spanning_marker",
+    "misc_feature",
+    345,
+    4,
+    1
+   ]
+  ]
+ },
+ "edits": [
+  {
+   "operation": "replace_feature",
+   "detail": "promoter T7_promoter [46, 64) <- 36 bp",
+   "warnings": []
+  },
+  {
+   "operation": "mutate_codon",
+   "detail": "demo_cds codon 5 CAT->GCG",
+   "warnings": []
+  },
+  {
+   "operation": "insert_cassette",
+   "detail": "726 bp at 248 (after T7_terminator)",
+   "warnings": []
+  },
+  {
+   "operation": "knockout_feature",
+   "detail": "origin ori [1022, 1062)",
+   "warnings": []
+  }
+ ],
+ "edited": {
+  "length": 1054,
+  "annotations": [
+   [
+    "RBS",
+    "rbs",
+    88,
+    94,
+    1
+   ],
+   [
+    "demo_cds",
+    "cds",
+    109,
+    196,
+    1
+   ],
+   [
+    "T7_terminator",
+    "terminator",
+    200,
+    248,
+    1
+   ],
+   [
+    "origin_spanning_marker",
+    "misc_feature",
+    1049,
+    4,
+    1
+   ],
+   [
+    "T7_promoter",
+    "promoter",
+    46,
+    82,
+    1
+   ],
+   [
+    "ecorI_site",
+    "misc_feature",
+    248,
+    254,
+    1
+   ],
+   [
+    "egfp_cds",
+    "cds",
+    254,
+    974,
+    1
+   ]
+  ],
+  "warnings": []
+ },
+ "premature_stop_demo": [
+  "CDS demo_cds: edit introduces premature stop codon(s) at codon(s) [6]"
+ ],
+ "frameshift_demo": {
+  "in_frame": false,
+  "warnings": [
+   "CDS demo_cds length 88 is not a multiple of 3 (frameshift)",
+   "CDS demo_cds has internal stop codon(s) at codon(s) [23]",
+   "CDS demo_cds has no terminal stop codon"
+  ]
+ },
+ "genbank_roundtrip_lossless": true,
+ "sbol3": {
+  "xml": {
+   "validation_errors": 0,
+   "validation_warnings": 0,
+   "roundtrip_equal_including_history_free_fields": true,
+   "bytes": 15592
+  },
+  "ttl": {
+   "validation_errors": 0,
+   "validation_warnings": 0,
+   "roundtrip_equal_including_history_free_fields": true,
+   "bytes": 10432
+  },
+  "nt": {
+   "validation_errors": 0,
+   "validation_warnings": 0,
+   "roundtrip_equal_including_history_free_fields": true,
+   "bytes": 22235
+  },
+  "json-ld": {
+   "validation_errors": 0,
+   "validation_warnings": 0,
+   "roundtrip_equal_including_history_free_fields": true,
+   "bytes": 14063
+  }
+ },
+ "sbol3_origin_spanning_roundtrip_equal": true,
+ "cds_bridge": {
+  "protein_before": "MGSSAHHHHHSSGLVPRGSHMASKGEEL",
+  "protein_after_edit_change": "MGSSWHHHHHSSGLVPRGSHMASKGEEL",
+  "downstream_invalidated": true
+ }
+}

@@ -137,7 +137,7 @@ designs/gb1_demo.json uses the stored GB1 Boltz structure with FAKE mutant/MD/st
 ### Milestone 5: Scale-up and hardening
 
 - [ ] Multi-protein assemblies and membrane systems (coarse-grained level). *Partial: multi-chain PDB/mmCIF assembly loading, interface contacts, mutations, OpenMM C-alpha Go-like CG dynamics, and a Wimley-White implicit bilayer slab are implemented and validated on `1AY7` and `1AFO` (`validation/m5_assemblies.md`); explicit-lipid CG (e.g. Martini) and CAD UI integration are still open.*
-- [ ] Genome-level editing features and interoperability (SBOL)
+- [x] ~~Genome-level editing features and interoperability (SBOL)~~ *Done for SBOL3 and one contig per genome: `GenomeData`/`GenomicAnnotation` (0-based half-open, origin-crossing features on circular contigs), edits (insert part/cassette, delete region, knock out, replace feature/region, substitute bases, codon mutation with premature-stop detection, inversion), CDS translation checks, GenBank/FASTA import/export, SBOL3 export (xml/ttl/nt/json-ld, `doc.validate()` reports 0 errors) and import, and a CDS -> protein `SequenceData` bridge in the DAG (`validation/m5_genome_sbol.md`). Limits: SBOL2 not supported; no multi-chromosome genomes; lossless SBOL3 round trip uses Fabricabio metadata in descriptions; not in the web UI.*
 - [ ] Performance profiling and hardware upgrade or cloud-scaling decisions
 - [ ] Documentation and a reproducible benchmark suite
 - [ ] Review the safety and biosecurity implications of what the tool can design before sharing it publicly
