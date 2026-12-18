@@ -31,6 +31,19 @@ from typing import Any
 
 from ..engine import DiskCache, Feature, Result
 from ..engine.control import RunCancelled, RunControl, current_control, use_control
+from ..features.genome import (
+    GenomeData,
+    MultiGenomeData,
+    add_contig,
+    as_multi_genome,
+    extract_cds_protein,
+    genome_feature,
+    make_genome,
+    make_multi_genome,
+    remove_contig,
+    rename_contig,
+)
+from ..features.genome import apply_edit as apply_genome_edit_op
 from ..features.md import md_feature
 from ..features.mutant_structure import mutant_structure_feature
 from ..features.sequence import mutation_feature, sequence_feature
@@ -108,10 +121,18 @@ class RunState:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "running": self.running, "started": self.started, "finished": self.finished,
-            "targets": self.targets, "current": self.current, "computed": self.computed,
-            "reused": self.reused, "failed": self.failed, "skipped": self.skipped,
-            "cancelled": self.cancelled, "mode": self.mode, "adaptive": self.adaptive,
+            "running": self.running,
+            "started": self.started,
+            "finished": self.finished,
+            "targets": self.targets,
+            "current": self.current,
+            "computed": self.computed,
+            "reused": self.reused,
+            "failed": self.failed,
+            "skipped": self.skipped,
+            "cancelled": self.cancelled,
+            "mode": self.mode,
+            "adaptive": self.adaptive,
             "log": self.log[-80:],
         }
 
@@ -125,21 +146,38 @@ def build_graph(doc: DesignDocument, registry: BackendRegistry) -> dict[str, Nod
         nodes[name] = NodeInfo(name, kind, label, group, list(inputs), feature, variant)
         return feature
 
-    seq = add(f"{t.name}/sequence", "sequence", f"Sequence ({len(t.sequence)} aa)", t.name,
-              sequence_feature(t.name, t.sequence, t.molecule))
+    seq = add(
+        f"{t.name}/sequence",
+        "sequence",
+        f"Sequence ({len(t.sequence)} aa)",
+        t.name,
+        sequence_feature(t.name, t.sequence, t.molecule),
+    )
     if t.molecule != "protein":
+        _add_genome_node(doc, nodes)
         _add_scale_nodes(doc, registry, nodes)
         return nodes
     structure_backend = registry.structure(doc.structure)
-    fold = add(f"{t.name}/structure", "structure", "Structure", t.name,
-               structure_feature(f"{t.name}/structure", seq, structure_backend),
-               [f"{t.name}/sequence"])
+    fold = add(
+        f"{t.name}/structure",
+        "structure",
+        "Structure",
+        t.name,
+        structure_feature(f"{t.name}/structure", seq, structure_backend),
+        [f"{t.name}/sequence"],
+    )
     md_backend = settings = None
     wt_md = None
     if doc.md.enabled:
         md_backend, settings = registry.md(doc.md), doc.md.settings()
-        wt_md = add(f"{t.name}/md", "md", "Dynamics (MD)", t.name,
-                    md_feature(f"{t.name}/md", fold, md_backend, settings), [f"{t.name}/structure"])
+        wt_md = add(
+            f"{t.name}/md",
+            "md",
+            "Dynamics (MD)",
+            t.name,
+            md_feature(f"{t.name}/md", fold, md_backend, settings),
+            [f"{t.name}/structure"],
+        )
     builder = registry.mutant_builder(doc.structure) if doc.variants else None
     estimator = calibration = None
     if doc.stability.enabled and doc.variants:
@@ -147,26 +185,55 @@ def build_graph(doc: DesignDocument, registry: BackendRegistry) -> dict[str, Nod
         calibration = registry.calibration(doc.stability)
     for v in doc.variants:
         g = v.name
-        mut = add(f"{g}/sequence", "mutation", " + ".join(v.mutations), g,
-                  mutation_feature(g, seq, list(v.mutations)), [f"{t.name}/sequence"], g)
-        mfold = add(f"{g}/structure", "mutant_structure", "Mutant structure", g,
-                    mutant_structure_feature(f"{g}/structure", mut, fold, builder),
-                    [f"{g}/sequence", f"{t.name}/structure"], g)
+        mut = add(
+            f"{g}/sequence",
+            "mutation",
+            " + ".join(v.mutations),
+            g,
+            mutation_feature(g, seq, list(v.mutations)),
+            [f"{t.name}/sequence"],
+            g,
+        )
+        mfold = add(
+            f"{g}/structure",
+            "mutant_structure",
+            "Mutant structure",
+            g,
+            mutant_structure_feature(f"{g}/structure", mut, fold, builder),
+            [f"{g}/sequence", f"{t.name}/structure"],
+            g,
+        )
         if wt_md is not None:
-            mmd = add(f"{g}/md", "md", "Dynamics (MD)", g,
-                      md_feature(f"{g}/md", mfold, md_backend, settings), [f"{g}/structure"], g)
+            mmd = add(
+                f"{g}/md",
+                "md",
+                "Dynamics (MD)",
+                g,
+                md_feature(f"{g}/md", mfold, md_backend, settings),
+                [f"{g}/structure"],
+                g,
+            )
             if estimator is not None:
-                add(f"{g}/stability", "stability", "Stability (ddG)", g,
-                    stability_feature(f"{g}/stability", wt_md, mmd, list(v.mutations), estimator,
-                                      calibration),
-                    [f"{t.name}/md", f"{g}/md"], g)
+                add(
+                    f"{g}/stability",
+                    "stability",
+                    "Stability (ddG)",
+                    g,
+                    stability_feature(
+                        f"{g}/stability", wt_md, mmd, list(v.mutations), estimator, calibration
+                    ),
+                    [f"{t.name}/md", f"{g}/md"],
+                    g,
+                )
     _add_refinement_nodes(doc, registry, nodes)
+    _add_genome_node(doc, nodes)
     _add_scale_nodes(doc, registry, nodes)
     return nodes
 
 
-def _add_refinement_nodes(doc: DesignDocument, registry: BackendRegistry,
-                          nodes: dict[str, NodeInfo]) -> None:
+def _add_refinement_nodes(
+    doc: DesignDocument, registry: BackendRegistry, nodes: dict[str, NodeInfo]
+) -> None:
     """Click-to-refine studies stored in the document (doc.refinements).
 
     Each is an "md_region" node under its structure's group. region_md simulates only
@@ -185,13 +252,15 @@ def _add_refinement_nodes(doc: DesignDocument, registry: BackendRegistry,
         if structure is None or structure.feature is None:
             continue
         residues = tuple(range(r.start - 1, r.end))
-        label = (f"Refinement res {r.start}–{r.end} " +
-                 ("(region MD)" if r.method == "region_md" else "(full MD)"))
+        label = f"Refinement res {r.start}–{r.end} " + (
+            "(region MD)" if r.method == "region_md" else "(full MD)"
+        )
         if r.method == "region_md":
             if region_backend is None:
                 region_backend, settings = registry.region_md(doc.md), doc.md.settings()
-            feature = region_only_md_feature(r.name, structure.feature, residues,
-                                             region_backend, settings)
+            feature = region_only_md_feature(
+                r.name, structure.feature, residues, region_backend, settings
+            )
             inputs = [structure.name]
         else:
             md = nodes.get(f"{r.group}/md")
@@ -199,11 +268,23 @@ def _add_refinement_nodes(doc: DesignDocument, registry: BackendRegistry,
                 continue
             feature = region_md_feature(r.name, md.feature, residues)
             inputs = [md.name]
-        nodes[r.name] = NodeInfo(r.name, "md_region", label, r.group, inputs, feature,
-                                 structure.variant)
+        nodes[r.name] = NodeInfo(
+            r.name, "md_region", label, r.group, inputs, feature, structure.variant
+        )
 
 
 SCALE_LABELS = {"cell": "Cell", "tissue": "Tissue", "organism": "Organism"}
+
+
+def _add_genome_node(doc: DesignDocument, nodes: dict) -> None:
+    if doc.genome is None:
+        return
+    n_c = len(doc.genome.contigs)
+    plural = "" if n_c == 1 else "s"
+    label = f"Genome ({n_c} contig{plural}, {len(doc.genome)} bp)"
+    nodes["genome"] = NodeInfo(
+        "genome", "genome", label, "genome", [], genome_feature("genome", doc.genome)
+    )
 
 
 def _add_scale_nodes(doc: DesignDocument, registry: BackendRegistry, nodes: dict) -> None:
@@ -280,8 +361,12 @@ class DesignSession:
 
     def history(self) -> list[dict[str, Any]]:
         return [
-            {"index": i, "label": label, "current": i == self._position,
-             "undone": i > self._position}
+            {
+                "index": i,
+                "label": label,
+                "current": i == self._position,
+                "undone": i > self._position,
+            }
             for i, (label, _) in enumerate(self._history)
         ]
 
@@ -297,8 +382,10 @@ class DesignSession:
         kind = op.get("op")
         d = self.doc
         if kind == "set_name":
-            label, doc = f"Rename design to {op['name']}", replace(
-                d, name=op["name"], description=op.get("description", d.description))
+            label, doc = (
+                f"Rename design to {op['name']}",
+                replace(d, name=op["name"], description=op.get("description", d.description)),
+            )
         elif kind == "set_target":
             target = Target(
                 name=op.get("name", d.target.name),
@@ -307,51 +394,70 @@ class DesignSession:
             )
             doc = replace(d, target=target)
             if target.name != d.target.name:
-                doc = replace(doc, refinements=tuple(
-                    replace(r, group=target.name) if r.group == d.target.name else r
-                    for r in d.refinements))
+                doc = replace(
+                    doc,
+                    refinements=tuple(
+                        replace(r, group=target.name) if r.group == d.target.name else r
+                        for r in d.refinements
+                    ),
+                )
             label = "Edit target"
         elif kind == "add_variant":
             v = Variant(op["name"], tuple(op.get("mutations", ())))
-            label, doc = f"Add variant {v.name} ({' + '.join(v.mutations)})", replace(
-                d, variants=d.variants + (v,))
+            label, doc = (
+                f"Add variant {v.name} ({' + '.join(v.mutations)})",
+                replace(d, variants=d.variants + (v,)),
+            )
         elif kind == "update_variant":
             old = d.variant(op["name"])
             new = Variant(op.get("new_name", old.name), tuple(op.get("mutations", old.mutations)))
             variants = tuple(new if v.name == old.name else v for v in d.variants)
             if new.name != old.name:
-                d = replace(d, refinements=tuple(
-                    replace(r, group=new.name) if r.group == old.name else r
-                    for r in d.refinements))
-            label, doc = f"Edit variant {new.name} ({' + '.join(new.mutations)})", replace(
-                d, variants=variants)
+                d = replace(
+                    d,
+                    refinements=tuple(
+                        replace(r, group=new.name) if r.group == old.name else r
+                        for r in d.refinements
+                    ),
+                )
+            label, doc = (
+                f"Edit variant {new.name} ({' + '.join(new.mutations)})",
+                replace(d, variants=variants),
+            )
         elif kind == "remove_variant":
             d.variant(op["name"])
-            label, doc = f"Remove variant {op['name']}", replace(
-                d, variants=tuple(v for v in d.variants if v.name != op["name"]),
-                refinements=tuple(r for r in d.refinements if r.group != op["name"]))
+            label, doc = (
+                f"Remove variant {op['name']}",
+                replace(
+                    d,
+                    variants=tuple(v for v in d.variants if v.name != op["name"]),
+                    refinements=tuple(r for r in d.refinements if r.group != op["name"]),
+                ),
+            )
         elif kind == "add_refinement":
             from .document import RefinementSpec
 
             try:
                 spec = RefinementSpec(
                     group=str(op.get("group") or d.target.name),
-                    start=int(op["start"]), end=int(op["end"]),
+                    start=int(op["start"]),
+                    end=int(op["end"]),
                     method=str(op.get("method") or "region_md"),
                 )
             except (KeyError, TypeError, ValueError):
                 raise DesignError("add_refinement needs whole numbers start and end") from None
             if any(r.name == spec.name for r in d.refinements):
                 raise DesignError(f"refinement {spec.name} already exists")
-            label = (f"Refine {spec.group} residues {spec.start}–{spec.end} "
-                     f"({spec.method})")
+            label = f"Refine {spec.group} residues {spec.start}–{spec.end} ({spec.method})"
             doc = replace(d, refinements=d.refinements + (spec,))
         elif kind == "remove_refinement":
             name = op["name"]
             if not any(r.name == name for r in d.refinements):
                 raise DesignError(f"no refinement named {name!r}")
-            label, doc = f"Remove refinement {name}", replace(
-                d, refinements=tuple(r for r in d.refinements if r.name != name))
+            label, doc = (
+                f"Remove refinement {name}",
+                replace(d, refinements=tuple(r for r in d.refinements if r.name != name)),
+            )
         elif kind == "set_scale":
             level = op.get("level")
             fields = {k: v for k, v in op.items() if k not in ("op", "level")}
@@ -380,8 +486,9 @@ class DesignSession:
         self._commit(label, doc)
         return label
 
-    def add_refinement(self, group: str | None, start: int, end: int,
-                       method: str = "region_md") -> tuple[str, bool]:
+    def add_refinement(
+        self, group: str | None, start: int, end: int, method: str = "region_md"
+    ) -> tuple[str, bool]:
         """Register a click-to-refine study (an undoable edit). Computes nothing.
 
         Allowed while a run is in progress: it only adds a node, and a running job
@@ -391,8 +498,12 @@ class DesignSession:
 
         d = self.doc
         try:
-            spec = RefinementSpec(group=str(group or d.target.name), start=int(start),
-                                  end=int(end), method=str(method or "region_md"))
+            spec = RefinementSpec(
+                group=str(group or d.target.name),
+                start=int(start),
+                end=int(end),
+                method=str(method or "region_md"),
+            )
         except (TypeError, ValueError):
             raise DesignError("refinement start and end must be whole residue numbers") from None
         spec = spec.validated(d)
@@ -406,6 +517,127 @@ class DesignSession:
         label = f"Refine {spec.group} residues {spec.start}–{spec.end} ({spec.method})"
         self._commit(label, replace(d, refinements=d.refinements + (spec,)), allow_running=True)
         return spec.name, True
+
+    # -- genome editing (undoable, never computes) --------------------------------
+
+    def set_genome(
+        self,
+        genome: MultiGenomeData | GenomeData | None,
+        label: str = "Set genome",
+    ) -> str:
+        mg = None if genome is None else as_multi_genome(genome)
+        self._commit(label, replace(self.doc, genome=mg))
+        return label
+
+    def add_genome_contig(
+        self,
+        name: str,
+        sequence: str,
+        *,
+        circular: bool = False,
+        kind: str = "chromosome",
+        description: str = "",
+        annotations: Any = (),
+    ) -> str:
+        try:
+            contig = make_genome(
+                name,
+                sequence,
+                circular=circular,
+                description=description,
+                annotations=annotations,
+                kind=kind,
+            )
+            if self.doc.genome is None:
+                mg = make_multi_genome(self.doc.name, (contig,))
+            else:
+                mg = add_contig(self.doc.genome, contig).genome
+        except (ValueError, KeyError, TypeError) as error:
+            raise DesignError(str(error)) from None
+        label = f"Add {kind} {contig.name} ({len(contig)} bp)"
+        self._commit(label, replace(self.doc, genome=mg))
+        return label
+
+    def remove_genome_contig(self, contig_id: str) -> str:
+        if self.doc.genome is None:
+            raise DesignError("no genome attached to this design")
+        try:
+            mg = remove_contig(self.doc.genome, contig_id).genome
+        except (ValueError, KeyError, TypeError) as error:
+            raise DesignError(str(error)) from None
+        label = f"Remove contig {contig_id}"
+        self._commit(label, replace(self.doc, genome=mg))
+        return label
+
+    def rename_genome_contig(self, contig_id: str, new_name: str) -> str:
+        if self.doc.genome is None:
+            raise DesignError("no genome attached to this design")
+        try:
+            mg = rename_contig(self.doc.genome, contig_id, new_name).genome
+        except (ValueError, KeyError, TypeError) as error:
+            raise DesignError(str(error)) from None
+        label = f"Rename contig {contig_id} -> {new_name.strip()}"
+        self._commit(label, replace(self.doc, genome=mg))
+        return label
+
+    def apply_genome_edit(self, edit: dict[str, Any]) -> tuple[str, tuple[str, ...]]:
+        if self.doc.genome is None:
+            raise DesignError("no genome attached to this design")
+        try:
+            res = apply_genome_edit_op(self.doc.genome, edit)
+        except (ValueError, KeyError, TypeError) as error:
+            raise DesignError(str(error)) from None
+        last = res.genome.edit_history[-1]
+        label = f"Genome {last.operation}: {last.detail}"
+        self._commit(label, replace(self.doc, genome=res.genome))
+        return label, res.warnings
+
+    def sync_cds_to_target(
+        self,
+        feature_id: str,
+        *,
+        contig_id: str | None = None,
+        translation_table: int = 11,
+        target_name: str | None = None,
+    ) -> tuple[str, tuple[str, ...]]:
+        """Translate a CDS from the attached genome and set it as the design's protein target."""
+        if self.doc.genome is None:
+            raise DesignError("no genome attached to this design")
+        try:
+            tr = extract_cds_protein(
+                self.doc.genome,
+                feature_id,
+                translation_table=int(translation_table),
+                contig_id=contig_id,
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise DesignError(str(error)) from None
+        if not tr.protein:
+            raise DesignError(f"CDS {feature_id!r} translates to an empty protein")
+        if "*" in tr.protein:
+            raise DesignError(
+                f"CDS {feature_id!r} has internal stop codon(s) at "
+                + f"{list(tr.internal_stop_codons)}; fix the CDS before syncing to target"
+            )
+        import re as _re
+
+        raw_name = target_name or feature_id
+        clean_name = _re.sub(r"[^A-Za-z0-9_.+-]", "_", raw_name)[:64]
+        if not clean_name or not clean_name[0].isalnum():
+            clean_name = "cds_" + clean_name
+        new_target = Target(name=clean_name, sequence=tr.protein, molecule="protein")
+        # Clear variants/refinements if the sequence changed so the document stays valid.
+        same_seq = tr.protein == self.doc.target.sequence and self.doc.target.molecule == "protein"
+        new_doc = replace(
+            self.doc,
+            target=new_target,
+            variants=self.doc.variants if same_seq else (),
+            refinements=self.doc.refinements if same_seq else (),
+        )
+        where = f"{contig_id}:{feature_id}" if contig_id else feature_id
+        label = f"Extract CDS {where} -> target {clean_name} ({len(tr.protein)} aa)"
+        self._commit(label, new_doc)
+        return label, tr.warnings
 
     # -- status (never computes) ---------------------------------------------------
 
@@ -448,8 +680,13 @@ class DesignSession:
         for name, info in self.nodes.items():
             state = self.node_status(name)
             entry: dict[str, Any] = {
-                "name": name, "kind": info.kind, "label": info.label, "group": info.group,
-                "variant": info.variant, "inputs": info.inputs, "status": state,
+                "name": name,
+                "kind": info.kind,
+                "label": info.label,
+                "group": info.group,
+                "variant": info.variant,
+                "inputs": info.inputs,
+                "status": state,
                 "key": "" if info.feature is None else info.feature.key()[:12],
             }
             if state in ("error", "blocked"):
@@ -574,8 +811,11 @@ class DesignSession:
 
     def _adaptive_groups(self) -> list[str]:
         """Names of the structures an adaptive run may spend MD on: the target, then variants."""
-        groups = [g for g in [self.doc.target.name, *(v.name for v in self.doc.variants)]
-                  if f"{g}/md" in self.nodes and self.nodes[f"{g}/md"].feature is not None]
+        groups = [
+            g
+            for g in [self.doc.target.name, *(v.name for v in self.doc.variants)]
+            if f"{g}/md" in self.nodes and self.nodes[f"{g}/md"].feature is not None
+        ]
         if not groups:
             raise DesignError("an adaptive run needs a protein target with MD enabled")
         return groups
@@ -612,8 +852,9 @@ class DesignSession:
         ):
             raise DesignError("max_md_residues must be a whole number >= 0, or empty")
         thr = options.get("residue_threshold")
-        if thr is not None and (isinstance(thr, bool) or not isinstance(thr, (int, float))
-                                or thr < 0):
+        if thr is not None and (
+            isinstance(thr, bool) or not isinstance(thr, (int, float)) or thr < 0
+        ):
             raise DesignError("residue_threshold must be a number >= 0 (angstroms), or empty")
         executor = options.get("region_executor", "masked")
         if executor not in ("masked", "region-only"):
@@ -681,11 +922,17 @@ class DesignSession:
         from ..fidelity import run_adaptive as run_adaptive_engine
         from ..fidelity.thresholds import default_policy
 
-        options = {"seed_count": seed_count, "max_md_calls": max_md_calls,
-                   "md_per_round": md_per_round, "max_rounds": max_rounds,
-                   "allocation": allocation, "region_size": region_size,
-                   "max_md_residues": max_md_residues, "residue_threshold": residue_threshold,
-                   "region_executor": region_executor}
+        options = {
+            "seed_count": seed_count,
+            "max_md_calls": max_md_calls,
+            "md_per_round": md_per_round,
+            "max_rounds": max_rounds,
+            "allocation": allocation,
+            "region_size": region_size,
+            "max_md_residues": max_md_residues,
+            "residue_threshold": residue_threshold,
+            "region_executor": region_executor,
+        }
         with self._lock:
             if self.run.running:
                 raise DesignError("a run is already in progress")
@@ -696,8 +943,12 @@ class DesignSession:
                 except (OSError, ValueError) as error:
                     raise DesignError(f"cannot load calibrated thresholds: {error}") from None
             nodes = dict(self.nodes)
-            self.run = RunState(running=True, started=time.time(), mode="adaptive",
-                                targets=[f"{g}/md" for g in groups])
+            self.run = RunState(
+                running=True,
+                started=time.time(),
+                mode="adaptive",
+                targets=[f"{g}/md" for g in groups],
+            )
             self._cancel.clear()
             outer = current_control()
             control = outer if outer is not None else RunControl(cancel_event=self._cancel)
@@ -739,57 +990,89 @@ class DesignSession:
         report = None
         try:
             with use_control(control):
-              sites = {v.name: [parse_mutation(m)[1] for m in v.mutations]
-                       for v in self.doc.variants}
+                sites = {
+                    v.name: [parse_mutation(m)[1] for m in v.mutations] for v in self.doc.variants
+                }
 
-              def ml_node(g: str) -> Any:
-                  if ml_potential is None:
-                      return None
-                  return ml_potential_feature(f"{g}/ml", nodes[f"{g}/structure"].feature,
-                                              ml_potential, focus_residues=sites.get(g, []))
+                def ml_node(g: str) -> Any:
+                    if ml_potential is None:
+                        return None
+                    return ml_potential_feature(
+                        f"{g}/ml",
+                        nodes[f"{g}/structure"].feature,
+                        ml_potential,
+                        focus_residues=sites.get(g, []),
+                    )
 
-              region_factory: Any = None
-              if allocation == "residue" and region_executor == "region-only":
-                  from ..features.md_region import region_label, region_only_md_feature
+                region_factory: Any = None
+                if allocation == "residue" and region_executor == "region-only":
+                    from ..features.md_region import region_label, region_only_md_feature
 
-                  region_backend = self.registry.region_md(self.doc.md)
-                  md_settings = self.doc.md.settings()
+                    region_backend = self.registry.region_md(self.doc.md)
+                    md_settings = self.doc.md.settings()
 
-                  def region_factory(g: str) -> Any:
-                      def make(residues: tuple[int, ...]) -> Feature:
-                          return region_only_md_feature(
-                              f"{g}/md[{region_label(residues)}]", nodes[f"{g}/structure"].feature,
-                              residues, region_backend, md_settings)
-                      return make
+                    def region_factory(g: str) -> Any:
+                        def make(residues: tuple[int, ...]) -> Feature:
+                            return region_only_md_feature(
+                                f"{g}/md[{region_label(residues)}]",
+                                nodes[f"{g}/structure"].feature,
+                                residues,
+                                region_backend,
+                                md_settings,
+                            )
 
-              candidates = [
-                  Candidate(g, gnm_feature(f"{g}/gnm", nodes[f"{g}/structure"].feature),
-                            nodes[f"{g}/md"].feature, ml_node(g),
-                            region_md=None if region_factory is None else region_factory(g))
-                  for g in groups
-              ]
-              report = run_adaptive_engine(
-                  candidates, policy=policy, evaluate=evaluate, lookup=self._lookup,
-                  seed_count=seed_count, max_md_calls=max_md_calls, md_per_round=md_per_round,
-                  max_rounds=max_rounds, surrogate_factory=surrogate_factory,
-                  on_retrain=on_retrain, on_event=run.log.append,
-                  should_cancel=self._cancel.is_set, **(
-                      {"allocation": "residue", "region_size": region_size,
-                       "max_md_residues": max_md_residues,
-                       "residue_threshold": residue_threshold}
-                      if allocation == "residue" else {}),
-              )
-              run.cancelled = report.cancelled
-              if stability:
-                  self._adaptive_stability(report, nodes, evaluate, run)
-              report.node_decisions = [
-                  {"node": d.node, "action": d.action.value, "reason": d.reason,
-                   "driver": None if d.driver is None else d.driver.value, "score": d.score}
-                  for d in self.fidelity_decisions(policy)
-              ]
-              run.log.append("adaptive run: " + report.summary())
-              self.adaptive_report = report
-              run.adaptive = report.to_dict()
+                        return make
+
+                candidates = [
+                    Candidate(
+                        g,
+                        gnm_feature(f"{g}/gnm", nodes[f"{g}/structure"].feature),
+                        nodes[f"{g}/md"].feature,
+                        ml_node(g),
+                        region_md=None if region_factory is None else region_factory(g),
+                    )
+                    for g in groups
+                ]
+                report = run_adaptive_engine(
+                    candidates,
+                    policy=policy,
+                    evaluate=evaluate,
+                    lookup=self._lookup,
+                    seed_count=seed_count,
+                    max_md_calls=max_md_calls,
+                    md_per_round=md_per_round,
+                    max_rounds=max_rounds,
+                    surrogate_factory=surrogate_factory,
+                    on_retrain=on_retrain,
+                    on_event=run.log.append,
+                    should_cancel=self._cancel.is_set,
+                    **(
+                        {
+                            "allocation": "residue",
+                            "region_size": region_size,
+                            "max_md_residues": max_md_residues,
+                            "residue_threshold": residue_threshold,
+                        }
+                        if allocation == "residue"
+                        else {}
+                    ),
+                )
+                run.cancelled = report.cancelled
+                if stability:
+                    self._adaptive_stability(report, nodes, evaluate, run)
+                report.node_decisions = [
+                    {
+                        "node": d.node,
+                        "action": d.action.value,
+                        "reason": d.reason,
+                        "driver": None if d.driver is None else d.driver.value,
+                        "score": d.score,
+                    }
+                    for d in self.fidelity_decisions(policy)
+                ]
+                run.log.append("adaptive run: " + report.summary())
+                self.adaptive_report = report
+                run.adaptive = report.to_dict()
         except RunCancelled as stop:
             run.cancelled = True
             run.log.append(f"adaptive run cancelled: {stop}")
@@ -809,12 +1092,15 @@ class DesignSession:
             if info is None or info.feature is None:
                 continue
             missing = [
-                g for g in (wt, v.name)
+                g
+                for g in (wt, v.name)
                 if f"{g}/md" not in nodes or self._lookup(nodes[f"{g}/md"].feature) is None
             ]
             if missing:
-                reason = (f"not computed: no MD for {', '.join(missing)} (the adaptive run kept "
-                          "the surrogate, deferred or flagged it); run MD there to get a ddG")
+                reason = (
+                    f"not computed: no MD for {', '.join(missing)} (the adaptive run kept "
+                    "the surrogate, deferred or flagged it); run MD there to get a ddG"
+                )
                 run.skipped[name] = reason
                 report.stability[name] = reason
             elif self._cancel.is_set():

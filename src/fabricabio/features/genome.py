@@ -35,6 +35,7 @@ from ..engine import Feature, Result
 from .sequence import SequenceData
 
 DNA_ALPHABET = frozenset("ACGTRYSWKMBDHVN")
+CONTIG_KINDS = ("chromosome", "plasmid", "contig")
 _COMPLEMENT = str.maketrans("ACGTRYSWKMBDHVN", "TGCAYRSWMKVHDBN")
 
 # Sequence Ontology accessions for the roles used here (identifiers.org/SO:...).
@@ -178,6 +179,7 @@ class GenomeData:
     annotations: tuple[GenomicAnnotation, ...] = ()
     description: str = ""
     edit_history: tuple[GenomeEdit, ...] = ()
+    kind: str = "contig"
 
     def __len__(self) -> int:
         return len(self.sequence)
@@ -202,6 +204,7 @@ class GenomeData:
             "sequence": self.sequence,
             "circular": self.circular,
             "description": self.description,
+            "kind": self.kind,
             "annotations": [
                 {
                     "id": a.id,
@@ -245,12 +248,109 @@ class GenomeData:
             annotations=anns,
             description=data.get("description", ""),
             edit_history=history,
+            kind=str(data.get("kind", "contig")),
+        )
+
+
+ContigData = GenomeData
+
+
+@dataclass(frozen=True)
+class MultiGenomeData:
+    name: str
+    contigs: tuple[GenomeData, ...]
+    description: str = ""
+    edit_history: tuple[GenomeEdit, ...] = ()
+
+    def __len__(self) -> int:
+        return sum(len(c) for c in self.contigs)
+
+    @property
+    def total_length(self) -> int:
+        return len(self)
+
+    @property
+    def contig_ids(self) -> tuple[str, ...]:
+        return tuple(c.name for c in self.contigs)
+
+    def contig(self, contig_id: str | None = None) -> GenomeData:
+        if contig_id is None:
+            if len(self.contigs) == 1:
+                return self.contigs[0]
+            known = ", ".join(self.contig_ids) or "(none)"
+            raise ValueError(
+                f"genome {self.name!r} has {len(self.contigs)} contigs ({known}); pass contig_id="
+            )
+        for c in self.contigs:
+            if c.name == contig_id:
+                return c
+        known = ", ".join(self.contig_ids) or "(none)"
+        raise KeyError(f"no contig {contig_id!r} in genome {self.name!r}; have: {known}")
+
+    def find_feature(self, feature_id: str) -> tuple[str, GenomicAnnotation]:
+        matches = [(c.name, a) for c in self.contigs for a in c.annotations if a.id == feature_id]
+        if not matches:
+            raise KeyError(f"no annotation {feature_id!r} in genome {self.name!r}")
+        if len(matches) > 1:
+            where = ", ".join(cid for cid, _ in matches)
+            raise ValueError(
+                f"annotation {feature_id!r} exists on multiple contigs ({where}); pass contig_id="
+            )
+        return matches[0]
+
+    def annotation(self, feature_id: str, contig_id: str | None = None) -> GenomicAnnotation:
+        if contig_id is not None:
+            return self.contig(contig_id).annotation(feature_id)
+        if len(self.contigs) == 1:
+            return self.contigs[0].annotation(feature_id)
+        _, ann = self.find_feature(feature_id)
+        return ann
+
+    def feature_sequence(self, feature_id: str, contig_id: str | None = None) -> str:
+        if contig_id is not None:
+            return self.contig(contig_id).feature_sequence(feature_id)
+        if len(self.contigs) == 1:
+            return self.contigs[0].feature_sequence(feature_id)
+        cid, _ = self.find_feature(feature_id)
+        return self.contig(cid).feature_sequence(feature_id)
+
+    def to_params(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "contigs": [c.to_params() for c in self.contigs],
+            "edit_history": [
+                {"operation": e.operation, "detail": e.detail, "warnings": list(e.warnings)}
+                for e in self.edit_history
+            ],
+        }
+
+    @classmethod
+    def from_params(cls, data: Mapping[str, Any]) -> MultiGenomeData:
+        if "contigs" not in data and "sequence" in data:
+            single = GenomeData.from_params(data)
+            return make_multi_genome(
+                single.name,
+                (single,),
+                description=single.description,
+                edit_history=single.edit_history,
+            )
+        contigs = tuple(GenomeData.from_params(c) for c in data.get("contigs", ()))
+        history = tuple(
+            GenomeEdit(e["operation"], e["detail"], tuple(e.get("warnings", [])))
+            for e in data.get("edit_history", [])
+        )
+        return make_multi_genome(
+            data["name"],
+            contigs,
+            description=data.get("description", ""),
+            edit_history=history,
         )
 
 
 @dataclass(frozen=True)
 class EditResult:
-    genome: GenomeData
+    genome: Any
     warnings: tuple[str, ...] = ()
 
 
@@ -309,8 +409,13 @@ def make_genome(
     annotations: Iterable[GenomicAnnotation] = (),
     description: str = "",
     edit_history: Iterable[GenomeEdit] = (),
+    kind: str = "contig",
 ) -> GenomeData:
-    """Build and validate a genome. Raises ValueError on bad coordinates or ids."""
+    """Build and validate a single-contig genome. Raises ValueError on bad coordinates or ids."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("genome/contig name is empty")
+    if kind not in CONTIG_KINDS:
+        raise ValueError(f"contig kind must be one of {CONTIG_KINDS}, got {kind!r}")
     seq = normalize_dna(sequence)
     anns = tuple(annotations)
     ids = [a.id for a in anns]
@@ -320,13 +425,151 @@ def make_genome(
     for ann in anns:
         _validate_annotation(ann, len(seq), bool(circular))
     return GenomeData(
-        name=name,
+        name=name.strip(),
         sequence=seq,
         circular=bool(circular),
         annotations=anns,
         description=description,
         edit_history=tuple(edit_history),
+        kind=kind,
     )
+
+
+def make_multi_genome(
+    name: str,
+    contigs: Iterable[GenomeData],
+    *,
+    description: str = "",
+    edit_history: Iterable[GenomeEdit] = (),
+) -> MultiGenomeData:
+    """Build and validate a multi-chromosome / multi-plasmid genome."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("genome name is empty")
+    items = tuple(contigs)
+    if not items:
+        raise ValueError("a genome must contain at least one contig")
+    names = [c.name for c in items]
+    dup = sorted({n for n in names if names.count(n) > 1})
+    if dup:
+        raise ValueError(f"duplicate contig names: {dup}")
+    validated = tuple(
+        make_genome(
+            c.name,
+            c.sequence,
+            circular=c.circular,
+            annotations=c.annotations,
+            description=c.description,
+            edit_history=c.edit_history,
+            kind=c.kind,
+        )
+        for c in items
+    )
+    return MultiGenomeData(
+        name=name.strip(),
+        contigs=validated,
+        description=description,
+        edit_history=tuple(edit_history),
+    )
+
+
+def as_multi_genome(genome: GenomeData | MultiGenomeData) -> MultiGenomeData:
+    """Ensure a genome is a MultiGenomeData (wrapping a single contig if needed)."""
+    if isinstance(genome, MultiGenomeData):
+        return genome
+    return make_multi_genome(
+        genome.name,
+        (genome,),
+        description=genome.description,
+        edit_history=genome.edit_history,
+    )
+
+
+def add_contig(genome: MultiGenomeData | GenomeData, contig: GenomeData) -> EditResult:
+    """Add a chromosome or plasmid to a genome (promoting a single-contig genome if needed)."""
+    mg = as_multi_genome(genome)
+    if contig.name in mg.contig_ids:
+        raise ValueError(f"contig {contig.name!r} already exists in genome {mg.name!r}")
+    edit = GenomeEdit(
+        "add_contig",
+        f"{contig.kind} {contig.name} ({len(contig)} bp, "
+        f"{'circular' if contig.circular else 'linear'})",
+    )
+    new = make_multi_genome(
+        mg.name,
+        mg.contigs + (contig,),
+        description=mg.description,
+        edit_history=mg.edit_history + (edit,),
+    )
+    return EditResult(new, ())
+
+
+def remove_contig(genome: MultiGenomeData, contig_id: str) -> EditResult:
+    """Remove a chromosome or plasmid from a multi-contig genome."""
+    if not isinstance(genome, MultiGenomeData):
+        raise TypeError("remove_contig requires a MultiGenomeData")
+    target = genome.contig(contig_id)
+    if len(genome.contigs) <= 1:
+        raise ValueError("refusing to remove the last contig in the genome")
+    remaining = tuple(c for c in genome.contigs if c.name != target.name)
+    edit = GenomeEdit("remove_contig", f"{target.kind} {target.name}")
+    new = make_multi_genome(
+        genome.name,
+        remaining,
+        description=genome.description,
+        edit_history=genome.edit_history + (edit,),
+    )
+    return EditResult(new, ())
+
+
+def rename_contig(genome: MultiGenomeData, contig_id: str, new_name: str) -> EditResult:
+    """Rename a chromosome or plasmid in a multi-contig genome."""
+    if not isinstance(genome, MultiGenomeData):
+        raise TypeError("rename_contig requires a MultiGenomeData")
+    cleaned = new_name.strip() if isinstance(new_name, str) else ""
+    if not cleaned:
+        raise ValueError("new contig name is empty")
+    target = genome.contig(contig_id)
+    if cleaned != target.name and cleaned in genome.contig_ids:
+        raise ValueError(f"contig {cleaned!r} already exists in genome {genome.name!r}")
+    updated = tuple(
+        replace(c, name=cleaned) if c.name == target.name else c for c in genome.contigs
+    )
+    edit = GenomeEdit("rename_contig", f"{target.name} -> {cleaned}")
+    new = make_multi_genome(
+        genome.name,
+        updated,
+        description=genome.description,
+        edit_history=genome.edit_history + (edit,),
+    )
+    return EditResult(new, ())
+
+
+def _apply_on_contig(
+    genome: GenomeData | MultiGenomeData,
+    contig_id: str | None,
+    fn,
+    *,
+    feature_hint: str | None = None,
+) -> EditResult:
+    if isinstance(genome, GenomeData):
+        if contig_id is not None and contig_id != genome.name:
+            raise KeyError(f"no contig {contig_id!r} in single-contig genome {genome.name!r}")
+        return fn(genome)
+    if contig_id is None and feature_hint is not None and len(genome.contigs) > 1:
+        contig_id, _ = genome.find_feature(feature_hint)
+    target = genome.contig(contig_id)
+    res = fn(target)
+    updated_contig: GenomeData = res.genome
+    new_contigs = tuple(updated_contig if c.name == target.name else c for c in genome.contigs)
+    last = updated_contig.edit_history[-1]
+    record = GenomeEdit(last.operation, f"[{target.name}] {last.detail}", last.warnings)
+    new_mg = make_multi_genome(
+        genome.name,
+        new_contigs,
+        description=genome.description,
+        edit_history=genome.edit_history + (record,),
+    )
+    return EditResult(new_mg, res.warnings)
 
 
 # -- interval helpers ------------------------------------------------------------
@@ -419,6 +662,7 @@ def _record(
         annotations=annotations,
         description=genome.description,
         edit_history=genome.edit_history + (edit,),
+        kind=genome.kind,
     )
     return EditResult(new, tuple(warnings))
 
@@ -457,7 +701,7 @@ def _resolve_position(
 
 
 def insert_sequence(
-    genome: GenomeData,
+    genome: GenomeData | MultiGenomeData,
     inserted: str,
     *,
     position: int | None = None,
@@ -465,6 +709,7 @@ def insert_sequence(
     where: str = "before",
     annotations: Iterable[GenomicAnnotation | Mapping[str, Any]] | None = None,
     operation: str = "insert",
+    contig_id: str | None = None,
 ) -> EditResult:
     """Insert DNA (plus optional annotations in coordinates relative to the insert) at a
     coordinate, or just before/after an existing feature.
@@ -472,6 +717,21 @@ def insert_sequence(
     A feature boundary exactly at the insertion point stays with its feature, so
     inserting "before" or "after" a feature leaves that feature's bases unchanged.
     """
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: insert_sequence(
+                c,
+                inserted,
+                position=position,
+                feature=feature,
+                where=where,
+                annotations=annotations,
+                operation=operation,
+            ),
+            feature_hint=feature,
+        )
     ins = normalize_dna(inserted)
     n = len(genome)
     p = _resolve_position(genome, position, feature, where)
@@ -525,7 +785,7 @@ insert_part = insert_sequence
 
 
 def insert_cassette(
-    genome: GenomeData,
+    genome: GenomeData | MultiGenomeData,
     cassette: str | GenomeData,
     *,
     position: int | None = None,
@@ -533,9 +793,25 @@ def insert_cassette(
     where: str = "before",
     annotations: Iterable[GenomicAnnotation | Mapping[str, Any]] | None = None,
     prefix: str = "",
+    contig_id: str | None = None,
 ) -> EditResult:
     """Insert a cassette: raw DNA plus annotations, or another GenomeData whose
     annotations are carried along (optionally prefixed, and made unique)."""
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: insert_cassette(
+                c,
+                cassette,
+                position=position,
+                feature=feature,
+                where=where,
+                annotations=annotations,
+                prefix=prefix,
+            ),
+            feature_hint=feature,
+        )
     if isinstance(cassette, GenomeData):
         if annotations is not None:
             raise ValueError("pass annotations inside the cassette GenomeData or via annotations=")
@@ -730,15 +1006,35 @@ def _rotate_to_origin(genome: GenomeData, a: int, operation: str, detail: str) -
     )
 
 
-def delete_region(genome: GenomeData, start: int, end: int) -> EditResult:
+def delete_region(
+    genome: GenomeData | MultiGenomeData,
+    start: int,
+    end: int,
+    *,
+    contig_id: str | None = None,
+) -> EditResult:
     """Delete [start, end) (start > end: across the origin of a circular genome)."""
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(genome, contig_id, lambda c: delete_region(c, start, end))
     a, d = _region_start_length(genome, start, end)
     return _delete_span(genome, a, d, "delete_region", f"[{start}, {end})")
 
 
-def knockout_feature(genome: GenomeData, feature_id: str) -> EditResult:
+def knockout_feature(
+    genome: GenomeData | MultiGenomeData,
+    feature_id: str,
+    *,
+    contig_id: str | None = None,
+) -> EditResult:
     """Delete the bases of a feature (and the feature itself). Overlapping annotations
     are trimmed; annotations fully inside it are removed."""
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: knockout_feature(c, feature_id),
+            feature_hint=feature_id,
+        )
     ann = genome.annotation(feature_id)
     d = ann.length(len(genome))
     return _delete_span(
@@ -755,7 +1051,7 @@ def knockout_feature(genome: GenomeData, feature_id: str) -> EditResult:
 
 
 def replace_region(
-    genome: GenomeData,
+    genome: GenomeData | MultiGenomeData,
     start: int,
     end: int,
     new_sequence: str,
@@ -765,6 +1061,7 @@ def replace_region(
     detail: str | None = None,
     removed_ids: frozenset[str] = frozenset(),
     extra_warnings: Sequence[str] = (),
+    contig_id: str | None = None,
 ) -> EditResult:
     """Replace [start, end) with ``new_sequence`` (any length, including empty = deletion).
 
@@ -772,6 +1069,22 @@ def replace_region(
     overlap it partially are trimmed; an annotation that contains the whole span is
     resized. New ``annotations`` are in coordinates relative to ``new_sequence``.
     """
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: replace_region(
+                c,
+                start,
+                end,
+                new_sequence,
+                annotations=annotations,
+                operation=operation,
+                detail=detail,
+                removed_ids=removed_ids,
+                extra_warnings=extra_warnings,
+            ),
+        )
     a, d = _region_start_length(genome, start, end)
     new = "".join(str(new_sequence).split()).upper()
     if new:
@@ -823,6 +1136,7 @@ def replace_region(
                     operation, detail or f"[{start}, {end}) <- {len(new)} bp", tuple(warnings)
                 ),
             ),
+            kind=genome.kind,
         )
         del kept
         return EditResult(final, tuple(warnings))
@@ -898,7 +1212,7 @@ def replace_region(
 
 
 def replace_feature(
-    genome: GenomeData,
+    genome: GenomeData | MultiGenomeData,
     feature_id: str,
     new_sequence: str,
     *,
@@ -906,6 +1220,7 @@ def replace_feature(
     role: str | None = None,
     name: str | None = None,
     keep_annotation: bool = True,
+    contig_id: str | None = None,
 ) -> EditResult:
     """Swap a promoter, RBS, CDS, terminator, ... in place.
 
@@ -917,6 +1232,21 @@ def replace_feature(
     resized to the new sequence, unless ``keep_annotation=False`` or the new sequence is
     empty. ``annotations`` (relative to the new sequence) may add parts inside it.
     """
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: replace_feature(
+                c,
+                feature_id,
+                new_sequence,
+                annotations=annotations,
+                role=role,
+                name=name,
+                keep_annotation=keep_annotation,
+            ),
+            feature_hint=feature_id,
+        )
     ann = genome.annotation(feature_id)
     new = "".join(str(new_sequence).split()).upper()
     if ann.strand == -1 and new:
@@ -949,7 +1279,12 @@ def replace_feature(
 
 
 def substitute_bases(
-    genome: GenomeData, position: int, new_bases: str, *, length: int | None = None
+    genome: GenomeData | MultiGenomeData,
+    position: int,
+    new_bases: str,
+    *,
+    length: int | None = None,
+    contig_id: str | None = None,
 ) -> EditResult:
     """Replace the bases starting at ``position`` with ``new_bases``.
 
@@ -957,6 +1292,12 @@ def substitute_bases(
     same-length substitution). A different length is an indel and shifts downstream
     coordinates.
     """
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: substitute_bases(c, position, new_bases, length=length),
+        )
     new = normalize_dna(new_bases)
     span = len(new) if length is None else int(length)
     n = len(genome)
@@ -982,18 +1323,28 @@ def substitute_bases(
 
 
 def mutate_codon(
-    genome: GenomeData,
+    genome: GenomeData | MultiGenomeData,
     feature_id: str,
     codon_index: int,
     new_codon: str,
     *,
     translation_table: int = 11,
+    contig_id: str | None = None,
 ) -> EditResult:
     """Replace codon ``codon_index`` (1-based, counted along the CDS in its own direction).
 
     Reports a warning if the edit introduces a premature stop, removes the terminal
     stop, or (never for a 3 bp replacement) changes the reading frame.
     """
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(
+            genome,
+            contig_id,
+            lambda c: mutate_codon(
+                c, feature_id, codon_index, new_codon, translation_table=translation_table
+            ),
+            feature_hint=feature_id,
+        )
     ann = genome.annotation(feature_id)
     if ann.role != "cds":
         raise ValueError(f"{feature_id} is a {ann.role}, not a CDS")
@@ -1059,11 +1410,19 @@ def _backward_position(genome: GenomeData, ann: GenomicAnnotation, distance_from
 # -- inversion -------------------------------------------------------------------
 
 
-def invert_region(genome: GenomeData, start: int, end: int) -> EditResult:
+def invert_region(
+    genome: GenomeData | MultiGenomeData,
+    start: int,
+    end: int,
+    *,
+    contig_id: str | None = None,
+) -> EditResult:
     """Reverse-complement [start, end) (start > end: across the origin of a circular genome).
 
     Annotations fully contained in the region flip strand and are mirrored; annotations
     that overlap it only partially are left unchanged and reported in the warnings."""
+    if isinstance(genome, MultiGenomeData) or contig_id is not None:
+        return _apply_on_contig(genome, contig_id, lambda c: invert_region(c, start, end))
     a, d = _region_start_length(genome, start, end)
     n = len(genome)
     circ = genome.circular
@@ -1166,9 +1525,19 @@ def translate_cds(coding_dna: str, translation_table: int = 11) -> str:
 
 
 def extract_cds_protein(
-    genome: GenomeData, feature_id: str, translation_table: int = 11
+    genome: GenomeData | MultiGenomeData,
+    feature_id: str,
+    translation_table: int = 11,
+    *,
+    contig_id: str | None = None,
 ) -> CDSTranslation:
     """Translate a CDS and check start codon, frame, internal stops and terminal stop."""
+    if isinstance(genome, MultiGenomeData):
+        if contig_id is None and len(genome.contigs) > 1:
+            contig_id, _ = genome.find_feature(feature_id)
+        genome = genome.contig(contig_id)
+    elif contig_id is not None and contig_id != genome.name:
+        raise KeyError(f"no contig {contig_id!r} in single-contig genome {genome.name!r}")
     ann = genome.annotation(feature_id)
     if ann.role != "cds":
         raise ValueError(f"{feature_id} is a {ann.role}, not a CDS")
@@ -1226,11 +1595,19 @@ def _cds_change_warnings(feature_id: str, before: str, after: str) -> list[str]:
 # -- edit replay (plain dicts, used by DAG nodes) ----------------------------------
 
 _EDIT_KEYS = {
-    "insert": {"sequence", "position", "feature", "where", "annotations"},
-    "insert_cassette": {"sequence", "position", "feature", "where", "annotations", "prefix"},
-    "delete_region": {"start", "end"},
-    "knockout_feature": {"feature"},
-    "replace_region": {"start", "end", "sequence", "annotations"},
+    "insert": {"sequence", "position", "feature", "where", "annotations", "contig_id"},
+    "insert_cassette": {
+        "sequence",
+        "position",
+        "feature",
+        "where",
+        "annotations",
+        "prefix",
+        "contig_id",
+    },
+    "delete_region": {"start", "end", "contig_id"},
+    "knockout_feature": {"feature", "contig_id"},
+    "replace_region": {"start", "end", "sequence", "annotations", "contig_id"},
     "replace_feature": {
         "feature",
         "sequence",
@@ -1238,14 +1615,18 @@ _EDIT_KEYS = {
         "role",
         "name",
         "keep_annotation",
+        "contig_id",
     },
-    "substitute_bases": {"position", "sequence", "length"},
-    "mutate_codon": {"feature", "codon", "sequence", "translation_table"},
-    "invert_region": {"start", "end"},
+    "substitute_bases": {"position", "sequence", "length", "contig_id"},
+    "mutate_codon": {"feature", "codon", "sequence", "translation_table", "contig_id"},
+    "invert_region": {"start", "end", "contig_id"},
+    "add_contig": {"name", "sequence", "circular", "kind", "description", "annotations", "contig"},
+    "remove_contig": {"contig_id"},
+    "rename_contig": {"contig_id", "new_name"},
 }
 
 
-def apply_edit(genome: GenomeData, edit: Mapping[str, Any]) -> EditResult:
+def apply_edit(genome: GenomeData | MultiGenomeData, edit: Mapping[str, Any]) -> EditResult:
     """Apply one edit given as a dict, e.g. {"op": "knockout_feature", "feature": "gfp"}."""
     spec = dict(edit)
     op = spec.pop("op", None)
@@ -1254,6 +1635,39 @@ def apply_edit(genome: GenomeData, edit: Mapping[str, Any]) -> EditResult:
     unknown = set(spec) - _EDIT_KEYS[op]
     if unknown:
         raise ValueError(f"edit {op}: unknown keys {sorted(unknown)}")
+    cid = spec.get("contig_id")
+    if op == "add_contig":
+        if "contig" in spec:
+            c = spec["contig"]
+            contig = GenomeData.from_params(c) if isinstance(c, Mapping) else c
+        else:
+            anns = [
+                make_annotation(
+                    a.get("id") or a.get("name") or a["role"],
+                    a["role"],
+                    a["start"],
+                    a["end"],
+                    a.get("strand", 1),
+                    a.get("name", ""),
+                    a.get("qualifiers", ()),
+                )
+                if isinstance(a, Mapping)
+                else a
+                for a in spec.get("annotations", ())
+            ]
+            contig = make_genome(
+                spec["name"],
+                spec["sequence"],
+                circular=bool(spec.get("circular", False)),
+                annotations=anns,
+                description=spec.get("description", ""),
+                kind=spec.get("kind", "contig"),
+            )
+        return add_contig(genome, contig)
+    if op == "remove_contig":
+        return remove_contig(as_multi_genome(genome), spec["contig_id"])
+    if op == "rename_contig":
+        return rename_contig(as_multi_genome(genome), spec["contig_id"], spec["new_name"])
     if op in ("insert", "insert_cassette"):
         fn = insert_sequence if op == "insert" else insert_cassette
         return fn(
@@ -1263,12 +1677,13 @@ def apply_edit(genome: GenomeData, edit: Mapping[str, Any]) -> EditResult:
             feature=spec.get("feature"),
             where=spec.get("where", "before"),
             annotations=spec.get("annotations"),
+            contig_id=cid,
             **({"prefix": spec.get("prefix", "")} if op == "insert_cassette" else {}),
         )
     if op == "delete_region":
-        return delete_region(genome, spec["start"], spec["end"])
+        return delete_region(genome, spec["start"], spec["end"], contig_id=cid)
     if op == "knockout_feature":
-        return knockout_feature(genome, spec["feature"])
+        return knockout_feature(genome, spec["feature"], contig_id=cid)
     if op == "replace_region":
         return replace_region(
             genome,
@@ -1276,6 +1691,7 @@ def apply_edit(genome: GenomeData, edit: Mapping[str, Any]) -> EditResult:
             spec["end"],
             spec["sequence"],
             annotations=spec.get("annotations"),
+            contig_id=cid,
         )
     if op == "replace_feature":
         return replace_feature(
@@ -1286,10 +1702,15 @@ def apply_edit(genome: GenomeData, edit: Mapping[str, Any]) -> EditResult:
             role=spec.get("role"),
             name=spec.get("name"),
             keep_annotation=spec.get("keep_annotation", True),
+            contig_id=cid,
         )
     if op == "substitute_bases":
         return substitute_bases(
-            genome, spec["position"], spec["sequence"], length=spec.get("length")
+            genome,
+            spec["position"],
+            spec["sequence"],
+            length=spec.get("length"),
+            contig_id=cid,
         )
     if op == "mutate_codon":
         return mutate_codon(
@@ -1298,11 +1719,14 @@ def apply_edit(genome: GenomeData, edit: Mapping[str, Any]) -> EditResult:
             spec["codon"],
             spec["sequence"],
             translation_table=spec.get("translation_table", 11),
+            contig_id=cid,
         )
-    return invert_region(genome, spec["start"], spec["end"])
+    return invert_region(genome, spec["start"], spec["end"], contig_id=cid)
 
 
-def apply_edits(genome: GenomeData, edits: Iterable[Mapping[str, Any]]) -> EditResult:
+def apply_edits(
+    genome: GenomeData | MultiGenomeData, edits: Iterable[Mapping[str, Any]]
+) -> EditResult:
     warnings: list[str] = []
     for edit in edits:
         result = apply_edit(genome, edit)
@@ -1319,6 +1743,8 @@ def _canonical_edit(edit: Mapping[str, Any]) -> dict[str, Any]:
         ]
     if isinstance(spec.get("sequence"), GenomeData):
         spec["sequence"] = spec["sequence"].to_params()
+    if isinstance(spec.get("contig"), GenomeData):
+        spec["contig"] = spec["contig"].to_params()
     return spec
 
 
@@ -1338,7 +1764,20 @@ def _annotation_dict(a: GenomicAnnotation) -> dict[str, Any]:
 
 
 def _compute_genome(params: dict[str, Any], upstream: list[Result]) -> Result:
-    genome = GenomeData.from_params(params["genome"])
+    raw = params["genome"]
+    if "contigs" in raw:
+        mg = MultiGenomeData.from_params(raw)
+        return Result(
+            value=mg,
+            uncertainty=0.0,
+            fidelity="exact",
+            meta={
+                "length": len(mg),
+                "n_contigs": len(mg.contigs),
+                "n_annotations": sum(len(c.annotations) for c in mg.contigs),
+            },
+        )
+    genome = GenomeData.from_params(raw)
     return Result(
         value=genome,
         uncertainty=0.0,
@@ -1351,15 +1790,19 @@ def _compute_genome(params: dict[str, Any], upstream: list[Result]) -> Result:
     )
 
 
-def genome_feature(name: str, genome: GenomeData) -> Feature:
-    """A node holding a genome (validated now, not at evaluation)."""
-    checked = GenomeData.from_params(genome.to_params())
+def genome_feature(name: str, genome: GenomeData | MultiGenomeData) -> Feature:
+    """A node holding a single- or multi-contig genome (validated now, not at evaluation)."""
+    checked = (
+        MultiGenomeData.from_params(genome.to_params())
+        if isinstance(genome, MultiGenomeData)
+        else GenomeData.from_params(genome.to_params())
+    )
     return Feature(name, "genome", _compute_genome, params={"genome": checked.to_params()})
 
 
 def _compute_edited(params: dict[str, Any], upstream: list[Result]) -> Result:
     parent = upstream[0].value
-    if not isinstance(parent, GenomeData):
+    if not isinstance(parent, (GenomeData, MultiGenomeData)):
         raise TypeError("edited genome input must be a genome node")
     edits = []
     for spec in params["edits"]:
@@ -1410,21 +1853,24 @@ def edited_genome_feature(
 
 def _compute_cds(params: dict[str, Any], upstream: list[Result]) -> Result:
     genome = upstream[0].value
-    if not isinstance(genome, GenomeData):
+    if not isinstance(genome, (GenomeData, MultiGenomeData)):
         raise TypeError("CDS input must be a genome node")
-    tr = extract_cds_protein(genome, params["feature_id"], params["translation_table"])
+    cid = params.get("contig_id")
+    tr = extract_cds_protein(
+        genome, params["feature_id"], params["translation_table"], contig_id=cid
+    )
     protein = tr.protein  # internal stops stay as "*"
     if not protein:
         raise ValueError(f"CDS {params['feature_id']} translates to an empty protein")
-    data = SequenceData(
-        id=f"{genome.name}:{params['feature_id']}", molecule="protein", sequence=protein
-    )
+    prefix = f"{genome.name}:{cid}" if cid else genome.name
+    data = SequenceData(id=f"{prefix}:{params['feature_id']}", molecule="protein", sequence=protein)
     return Result(
         value=data,
         uncertainty=0.0,
         fidelity="exact",
         meta={
             "cds": params["feature_id"],
+            "contig_id": cid,
             "translation_table": params["translation_table"],
             "valid": tr.valid,
             "warnings": list(tr.warnings),
@@ -1437,6 +1883,7 @@ def cds_to_sequence_feature(
     genome_feat: Feature,
     feature_id: str,
     *,
+    contig_id: str | None = None,
     translation_table: int = 11,
     node_name: str | None = None,
 ) -> Feature:
@@ -1444,10 +1891,16 @@ def cds_to_sequence_feature(
 
     Internal stop codons stay in the sequence as '*', so downstream checks see them.
     """
+    params: dict[str, Any] = {
+        "feature_id": feature_id,
+        "translation_table": int(translation_table),
+    }
+    if contig_id is not None:
+        params["contig_id"] = contig_id
     return Feature(
         node_name or f"cds_{feature_id}",
         "cds_translation",
         _compute_cds,
-        params={"feature_id": feature_id, "translation_table": int(translation_table)},
+        params=params,
         inputs=[genome_feat],
     )

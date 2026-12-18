@@ -145,7 +145,7 @@ async function refreshView(force) {
 const fmtU = (u) => (u == null ? "–" : u.toFixed(2));
 
 // ---------------------------------------------------------------- panels
-const KIND = { md_region: "refine", scale_cell: "scale", scale_tissue: "scale", scale_organism: "scale", sequence: "seq", mutation: "edit", structure: "fold", mutant_structure: "rebuild", md: "md", stability: "ΔΔG" };
+const KIND = { genome: "genome", md_region: "refine", scale_cell: "scale", scale_tissue: "scale", scale_organism: "scale", sequence: "seq", mutation: "edit", structure: "fold", mutant_structure: "rebuild", md: "md", stability: "ΔΔG" };
 const STATUS_TEXT = { not_modeled: "not modeled yet", computed: "computed", cached: "cached", stale: "stale", not_computed: "not computed", error: "error", blocked: "blocked" };
 
 function renderTree() {
@@ -411,6 +411,7 @@ function applyState(st) {
   const selNode = S.selected && st.nodes.find((n) => n.name === S.selected);
   if (!selNode || selNode.status === "not_modeled") $("runSelBtn").disabled = true;
   if (S.tab === "scale") renderScale();
+  if (S.tab === "genome") renderGenome();
   $("log").textContent = (run.log || []).join("\n");
   $("log").scrollTop = 1e9;
   if (run.running && !S.poll) S.poll = setInterval(async () => { const s = await api("/api/state"); applyState(s); }, 1000);
@@ -425,8 +426,12 @@ S.tab = "design"; S.scale = null; S.scaleSel = "protein"; S.scaleRev = -1; S.sca
 function setTab(tab) {
   S.tab = tab;
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-  $("designView").hidden = tab !== "design"; $("scaleView").hidden = tab !== "scale";
-  if (tab === "scale") renderScale(true); else { viewer.resize(); refreshView(true); }
+  $("designView").hidden = tab !== "design";
+  $("scaleView").hidden = tab !== "scale";
+  $("genomeView").hidden = tab !== "genome";
+  if (tab === "scale") renderScale(true);
+  else if (tab === "genome") renderGenome(true);
+  else { viewer.resize(); refreshView(true); }
 }
 document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 
@@ -537,3 +542,388 @@ load().then(() => {
   if (q.get("color")) document.querySelector('[data-color="' + q.get("color") + '"]')?.click();
   if (q.get("select")) select(q.get("select"));
 }).catch((e) => toast(e.message));
+
+
+// ---------------------------------------------------------------- genome tab
+S.genome = null;
+S.genomeRev = -1;
+S.genomeContig = null;
+S.genomeFeat = null;
+S.genomeWarnings = [];
+S.genomeExport = null;
+
+const ROLE_COLORS = {
+  promoter: "#3fc1b0",
+  rbs: "#56cfe1",
+  cds: "#4da3ff",
+  terminator: "#ffb347",
+  origin: "#b48ead",
+  marker: "#7bc96f",
+  misc: "#8a94a6",
+};
+
+function activeContig() {
+  const g = S.genome;
+  if (!g || !g.has_genome || !g.contigs || !g.contigs.length) return null;
+  let c = g.contigs.find((x) => x.name === S.genomeContig);
+  if (!c) { c = g.contigs[0]; S.genomeContig = c.name; }
+  return c;
+}
+
+function renderGenomeWarnings() {
+  const box = $("gWarnings");
+  if (!S.genomeWarnings || !S.genomeWarnings.length) {
+    box.hidden = true; box.innerHTML = ""; return;
+  }
+  box.hidden = false;
+  box.innerHTML = "<strong>Edit warnings:</strong> " + S.genomeWarnings.map(esc).join(" · ");
+}
+
+function renderGenomeTrack(contig) {
+  const el = $("gTrack");
+  if (!contig) {
+    $("gTrackTitle").textContent = "Annotation track";
+    $("gTrackMeta").textContent = "";
+    el.innerHTML = '<div class="g-empty">Load the demo multi-chromosome genome, add a contig, or import GenBank / FASTA / SBOL3.</div>';
+    return;
+  }
+  $("gTrackTitle").textContent = contig.name + " · Annotation track";
+  $("gTrackMeta").textContent = contig.length + " bp · " + (contig.circular ? "circular" : "linear") + " · " + contig.kind;
+  const W = 760, pad = 22, span = W - 2 * pad;
+  const L = Math.max(1, contig.length);
+  const xOf = (pos) => pad + (pos / L) * span;
+  const ticks = 6;
+  let svg = '<svg viewBox="0 0 ' + W + ' 105" preserveAspectRatio="none">';
+  // backbone
+  svg += '<line x1="' + pad + '" y1="54" x2="' + (W - pad) + '" y2="54" stroke="#3a4354" stroke-width="3" stroke-linecap="round"/>';
+  for (let i = 0; i <= ticks; i++) {
+    const bp = Math.round((L * i) / ticks);
+    const x = xOf(bp).toFixed(1);
+    svg += '<line x1="' + x + '" y1="50" x2="' + x + '" y2="58" stroke="#5c677d" stroke-width="1"/>';
+    svg += '<text x="' + x + '" y="96" fill="#8a94a6" font-size="10" text-anchor="middle">' + bp + '</text>';
+  }
+  const anns = contig.annotations || [];
+  anns.forEach((a) => {
+    const segs = a.wraps_origin ? [[a.start, L], [0, a.end]] : [[a.start, a.end]];
+    segs.forEach(([segS, segE], segIdx) => {
+    const x1 = xOf(segS), x2 = Math.max(x1 + 6, xOf(segE));
+    const w = x2 - x1;
+    const col = ROLE_COLORS[a.role] || ROLE_COLORS.misc;
+    const sel = a.id === S.genomeFeat;
+    const y = a.strand < 0 ? 60 : 28;
+    const h = 18;
+    const tip = Math.min(8, w * 0.35);
+    const pts = a.strand < 0
+      ? (x1 + tip) + "," + y + " " + x2 + "," + y + " " + x2 + "," + (y + h) + " " + (x1 + tip) + "," + (y + h) + " " + x1 + "," + (y + h / 2)
+      : x1 + "," + y + " " + (x2 - tip) + "," + y + " " + x2 + "," + (y + h / 2) + " " + (x2 - tip) + "," + (y + h) + " " + x1 + "," + (y + h);
+    svg += '<g class="g-feat-bar" data-fid="' + esc(a.id) + '">';
+    svg += '<title>' + esc(a.name + " (" + a.role + ") " + a.start + ".." + a.end + (a.strand < 0 ? " (-)" : " (+)")) + '</title>';
+    svg += '<polygon points="' + pts + '" fill="' + col + '" fill-opacity="' + (sel ? "1" : "0.82") + '" stroke="' + (sel ? "#ffffff" : "#0f141d") + '" stroke-width="' + (sel ? "2" : "1") + '"/>';
+    if (w >= 34 && segIdx === 0) {
+      const ly = a.strand < 0 ? 85 : 22;
+      svg += '<text x="' + ((x1 + x2) / 2).toFixed(1) + '" y="' + ly + '" fill="' + (sel ? "#ffffff" : "#cbd5e1") + '" font-size="10" text-anchor="middle">' + esc(a.name.slice(0, 14)) + '</text>';
+    }
+    svg += "</g>";
+    });
+  });
+  svg += "</svg>";
+  el.innerHTML = svg;
+  el.querySelectorAll(".g-feat-bar").forEach((g) => {
+    g.onclick = () => { S.genomeFeat = g.dataset.fid; renderGenomeFromCache(); };
+  });
+}
+
+function renderGenomeTable(contig) {
+  const body = $("gFeatBody");
+  if (!contig || !contig.annotations.length) {
+    $("gFeatCount").textContent = contig ? "0 features" : "";
+    body.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:12px">No annotations on this contig.</td></tr>';
+    return;
+  }
+  $("gFeatCount").textContent = contig.annotations.length + " feature" + (contig.annotations.length === 1 ? "" : "s");
+  body.innerHTML = contig.annotations.map((a) => {
+    const col = ROLE_COLORS[a.role] || ROLE_COLORS.misc;
+    const sel = a.id === S.genomeFeat ? " sel" : "";
+    let cdsBadge = '<span class="muted">—</span>';
+    if (a.cds) {
+      const cs = a.cds;
+      if (cs.valid) {
+        cdsBadge = '<span class="g-badge ok">✓ ' + cs.protein_length + " aa</span>";
+      } else {
+        const why = [];
+        if (cs.in_frame === false) why.push("frameshift");
+        if (cs.internal_stop_codons && cs.internal_stop_codons.length) why.push("internal stop");
+        if (!why.length && cs.warnings && cs.warnings.length) why.push("warn");
+        cdsBadge = '<span class="g-badge warn" title="' + esc((cs.warnings || []).join("; ")) + '">⚠ ' + esc(why.join(", ") || "check") + "</span>";
+      }
+    }
+    const acts = [];
+    if (a.role === "cds") {
+      acts.push('<button class="btn" data-act="extract" data-fid="' + esc(a.id) + '" title="Extract CDS protein into Design target">→ Target</button>');
+    }
+    acts.push('<button class="btn" data-act="ko" data-fid="' + esc(a.id) + '" title="Knockout feature">KO</button>');
+    return '<tr class="' + sel + '" data-fid="' + esc(a.id) + '">' +
+      "<td><code>" + esc(a.id) + "</code></td>" +
+      "<td>" + esc(a.name) + "</td>" +
+      '<td><span class="g-role-dot" style="background:' + col + '"></span>' + esc(a.role) + "</td>" +
+      "<td>" + (a.strand < 0 ? "−" : "+") + "</td>" +
+      "<td><code>" + a.start + ".." + a.end + "</code> (" + a.length + ")</td>" +
+      "<td>" + cdsBadge + "</td>" +
+      '<td class="g-actions">' + acts.join("") + "</td>" +
+      "</tr>";
+  }).join("");
+  body.querySelectorAll("tr[data-fid]").forEach((tr) => {
+    tr.onclick = (e) => {
+      if (e.target.closest("button")) return;
+      S.genomeFeat = tr.dataset.fid;
+      renderGenomeFromCache();
+    };
+  });
+  body.querySelectorAll("button[data-act]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const fid = btn.dataset.fid;
+      const cid = contig.name;
+      if (btn.dataset.act === "extract") {
+        guarded(async () => {
+          const r = await api("/api/genome/extract_cds", { feature_id: fid, contig_id: cid });
+          S.genome = r.genome; S.genomeWarnings = r.warnings || [];
+          toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+        });
+      } else if (btn.dataset.act === "ko") {
+        guarded(async () => {
+          const r = await api("/api/genome/edit", { op: "knockout_feature", contig_id: cid, feature: fid });
+          S.genome = r.genome; S.genomeWarnings = r.warnings || [];
+          toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+        });
+      }
+    };
+  });
+}
+
+function renderGenomeEditFields() {
+  const op = $("gEditOp").value;
+  const c = activeContig();
+  const anns = c ? c.annotations : [];
+  const feat = anns.find((a) => a.id === S.genomeFeat) || anns[0] || null;
+  const cdsList = anns.filter((a) => a.role === "cds");
+  const cdsFeat = (feat && feat.role === "cds") ? feat : (cdsList[0] || null);
+  const featOpts = anns.map((a) => '<option value="' + esc(a.id) + '"' + (feat && a.id === feat.id ? " selected" : "") + ">" + esc(a.id + " (" + a.name + ", " + a.role + ")") + "</option>").join("");
+  const cdsOpts = cdsList.map((a) => '<option value="' + esc(a.id) + '"' + (cdsFeat && a.id === cdsFeat.id ? " selected" : "") + ">" + esc(a.id + " (" + a.name + ")") + "</option>").join("");
+  const el = $("gEditFields");
+  if (op === "insert") {
+    el.innerHTML =
+      '<div class="g-row">' +
+      '<input id="gePos" type="number" min="0" value="' + (c ? c.length : 0) + '" placeholder="Position (0-based bp)" title="Insert position (0-based bp)" />' +
+      '<input id="geName" value="new_part" placeholder="Annotation name" />' +
+      '<select id="geRole"><option value="promoter">promoter</option><option value="rbs">rbs</option><option value="cds">cds</option><option value="terminator">terminator</option><option value="misc" selected>misc</option></select>' +
+      "</div>" +
+      '<textarea id="geSeq" rows="2" placeholder="DNA sequence to insert (e.g. TTGACAGCTAGCTCAGTCCTAGGTATAATGCTAGC)">TTGACAGCTAGCTCAGTCCTAGGTATAATGCTAGC</textarea>';
+    $("gEditHint").textContent = c ? "Target contig: " + c.name + " (0.." + c.length + ")" : "Load a genome first";
+  } else if (op === "replace_feature") {
+    el.innerHTML =
+      '<div class="g-row">' +
+      '<select id="geFid">' + (featOpts || '<option value="">(no features)</option>') + "</select>" +
+      '<input id="geNewName" placeholder="New name (optional)" />' +
+      "</div>" +
+      '<textarea id="geSeq" rows="2" placeholder="Replacement DNA sequence">TTGACAGCTAGCTCAGTCCTAGGTATTGTGCTAGC</textarea>';
+    $("gEditHint").textContent = "Replaces feature bases and updates coordinates";
+  } else if (op === "mutate_codon") {
+    el.innerHTML =
+      '<div class="g-row">' +
+      '<select id="geFid">' + (cdsOpts || '<option value="">(no CDS features)</option>') + "</select>" +
+      '<input id="geCodonIdx" type="number" min="1" value="3" placeholder="Codon # (1-based)" title="1-based codon index" />' +
+      '<input id="geCodon" maxlength="3" value="GCC" placeholder="New codon (e.g. GCC or TAA)" />' +
+      "</div>";
+    $("gEditHint").textContent = "1-based codon index; warns on premature stop";
+  } else if (op === "knockout_feature") {
+    el.innerHTML =
+      '<div class="g-row">' +
+      '<select id="geFid">' + (featOpts || '<option value="">(no features)</option>') + "</select>" +
+      "</div>";
+    $("gEditHint").textContent = "Deletes the feature and shifts downstream annotations";
+  } else if (op === "invert_region") {
+    const s0 = feat ? feat.start : 0, e0 = feat ? feat.end : Math.min(30, c ? c.length : 0);
+    el.innerHTML =
+      '<div class="g-row">' +
+      '<input id="geStart" type="number" min="0" value="' + s0 + '" placeholder="Start (bp)" />' +
+      '<input id="geEnd" type="number" min="1" value="' + e0 + '" placeholder="End (bp)" />' +
+      "</div>";
+    $("gEditHint").textContent = "Reverse-complements [start, end) and flips contained annotations";
+  }
+}
+
+function renderGenomeFromCache() {
+  const g = S.genome;
+  const contigsEl = $("gContigs");
+  renderGenomeWarnings();
+  if (!g || !g.has_genome) {
+    $("gMeta").textContent = "none";
+    contigsEl.innerHTML = '<div class="g-empty">No genome attached to this design yet. Click <b>Load demo</b> or import a GenBank / FASTA / SBOL3 file.</div>';
+    renderGenomeTrack(null);
+    renderGenomeTable(null);
+    renderGenomeEditFields();
+    $("gEditHist").innerHTML = '<li class="muted">No edits yet.</li>';
+    return;
+  }
+  $("gMeta").textContent = g.name + " · " + g.n_contigs + " contig" + (g.n_contigs === 1 ? "" : "s") + " · " + g.total_length + " bp";
+  const cur = activeContig();
+  contigsEl.innerHTML = g.contigs.map((c) => {
+    const sel = cur && c.name === cur.name ? " sel" : "";
+    const rmDis = g.contigs.length <= 1 ? " disabled" : "";
+    return '<div class="g-contig' + sel + '" data-cid="' + esc(c.name) + '">' +
+      '<div class="g-contig-info">' +
+      '<div class="g-contig-title">' + esc(c.name) +
+      ' <span class="g-badge kind-' + esc(c.kind) + '">' + esc(c.kind) + "</span>" +
+      ' <span class="g-badge' + (c.circular ? " circ" : "") + '">' + (c.circular ? "circular" : "linear") + "</span>" +
+      "</div>" +
+      '<div class="muted small">' + c.length + " bp · " + c.n_annotations + " feature" + (c.n_annotations === 1 ? "" : "s") + "</div>" +
+      "</div>" +
+      '<button class="btn" data-rm="' + esc(c.name) + '"' + rmDis + ' title="Remove contig">×</button>' +
+      "</div>";
+  }).join("");
+  contigsEl.querySelectorAll(".g-contig").forEach((card) => {
+    card.onclick = (e) => {
+      if (e.target.closest("button")) return;
+      S.genomeContig = card.dataset.cid;
+      S.genomeFeat = null;
+      renderGenomeFromCache();
+    };
+  });
+  contigsEl.querySelectorAll("button[data-rm]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      guarded(async () => {
+        const r = await api("/api/genome/contig/remove", { contig_id: btn.dataset.rm });
+        S.genome = r.genome; S.genomeContig = null; S.genomeFeat = null;
+        toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+      });
+    };
+  });
+  renderGenomeTrack(cur);
+  renderGenomeTable(cur);
+  renderGenomeEditFields();
+  const hist = g.edit_history || [];
+  $("gEditHist").innerHTML = hist.length
+    ? hist.map((h) => "<li><code>" + esc(h.operation) + "</code> " + esc(h.detail || "") + "</li>").join("")
+    : '<li class="muted">No edits applied yet.</li>';
+}
+
+async function renderGenome(force) {
+  if (!S.state) return;
+  if (!force && S.genomeRev === S.state.revision && S.genome) return;
+  S.genome = await api("/api/genome");
+  S.genomeRev = S.state.revision;
+  renderGenomeFromCache();
+}
+
+$("gEditOp").onchange = () => renderGenomeEditFields();
+
+$("gDemoBtn").onclick = () => guarded(async () => {
+  const r = await api("/api/genome/load", { demo: true });
+  S.genome = r.genome; S.genomeContig = null; S.genomeFeat = null; S.genomeWarnings = [];
+  toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+});
+
+$("gClearBtn").onclick = () => guarded(async () => {
+  const r = await api("/api/genome/load", { clear: true });
+  S.genome = r.genome; S.genomeContig = null; S.genomeFeat = null; S.genomeWarnings = [];
+  toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+});
+
+$("gAddBtn").onclick = () => guarded(async () => {
+  const name = $("gAddName").value.trim();
+  const seq = $("gAddSeq").value.trim();
+  if (!name || !seq) throw new Error("Provide both contig name and DNA sequence");
+  const r = await api("/api/genome/contig/add", {
+    name, sequence: seq, kind: $("gAddKind").value, circular: $("gAddCirc").checked,
+  });
+  S.genome = r.genome; S.genomeContig = name; S.genomeFeat = null;
+  $("gAddName").value = ""; $("gAddSeq").value = "";
+  toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+});
+
+$("gImpFile").onchange = (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  const fmtGuess = { gb: "genbank", gbk: "genbank", genbank: "genbank", fa: "fasta", fasta: "fasta", fna: "fasta", xml: "xml", rdf: "xml", ttl: "ttl", nt: "nt", jsonld: "json-ld" }[ext];
+  if (fmtGuess) $("gImpFmt").value = fmtGuess;
+  const reader = new FileReader();
+  reader.onload = () => { $("gImpText").value = String(reader.result || ""); };
+  reader.readAsText(f);
+};
+
+$("gImpBtn").onclick = () => guarded(async () => {
+  const r = await api("/api/genome/import", {
+    format: $("gImpFmt").value,
+    content: $("gImpText").value,
+    name: $("gImpName").value.trim() || null,
+    circular: $("gImpCirc").checked,
+  });
+  S.genome = r.genome; S.genomeContig = null; S.genomeFeat = null; S.genomeWarnings = [];
+  toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+});
+
+$("gExpBtn").onclick = () => guarded(async () => {
+  const fmt = $("gExpFmt").value;
+  const r = await api("/api/genome/export?format=" + encodeURIComponent(fmt));
+  S.genomeExport = r;
+  $("gExpText").value = r.content;
+  $("gExpDlBtn").disabled = false;
+  const badge = $("gExpBadge");
+  if (["xml", "ttl", "nt", "json-ld"].includes(fmt)) {
+    badge.textContent = "SBOL3 validate: " + r.validation_errors.length + " errors · " + r.validation_warnings.length + " warnings";
+  } else {
+    badge.textContent = r.filename + " (" + r.content.length + " chars)";
+  }
+  toast("Exported " + r.filename, true);
+});
+
+$("gExpDlBtn").onclick = () => {
+  if (!S.genomeExport) return;
+  const blob = new Blob([S.genomeExport.content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = S.genomeExport.filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+$("gEditApply").onclick = () => guarded(async () => {
+  const c = activeContig();
+  if (!c) throw new Error("Load or import a genome first");
+  const op = $("gEditOp").value;
+  let spec = { op, contig_id: c.name };
+  if (op === "insert") {
+    spec.position = Number($("gePos").value);
+    spec.sequence = $("geSeq").value.trim();
+    const nm = $("geName").value.trim();
+    if (nm && spec.sequence.length) {
+      spec.annotations = [{
+        id: nm.toLowerCase().replace(/[^a-z0-9_]+/g, "_") + "_" + Date.now().toString(36).slice(-3),
+        name: nm,
+        role: $("geRole").value,
+        start: 0,
+        end: spec.sequence.length,
+        strand: 1,
+      }];
+    }
+  } else if (op === "replace_feature") {
+    spec.feature = $("geFid").value;
+    spec.sequence = $("geSeq").value.trim();
+    const nn = $("geNewName").value.trim();
+    if (nn) spec.name = nn;
+  } else if (op === "mutate_codon") {
+    spec.feature = $("geFid").value;
+    spec.codon = Number($("geCodonIdx").value);
+    spec.sequence = $("geCodon").value.trim().toUpperCase();
+  } else if (op === "knockout_feature") {
+    spec.feature = $("geFid").value;
+  } else if (op === "invert_region") {
+    spec.start = Number($("geStart").value);
+    spec.end = Number($("geEnd").value);
+  }
+  const r = await api("/api/genome/edit", spec);
+  S.genome = r.genome; S.genomeWarnings = r.warnings || [];
+  toast(r.label, true); applyState(r.state); renderGenomeFromCache();
+});

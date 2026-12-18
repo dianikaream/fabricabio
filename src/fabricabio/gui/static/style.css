@@ -81,3 +81,50 @@ svg.spark{width:100%;height:46px}
 .refinebar[hidden] { display: none; }
 .seqstrip .res.range { outline: 2px solid #3fc1b0; outline-offset: -1px; background: #1d3b46; }
 .seqstrip .res { user-select: none; }
+
+
+/* Genome tab */
+.genome-view { display: grid; grid-template-columns: 350px 1fr; gap: 10px; padding: 10px; height: calc(100vh - 82px); overflow: hidden; }
+.genome-view[hidden] { display: none; }
+.g-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.g-actions { display: flex; gap: 6px; align-items: center; }
+.g-contigs { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.g-contig { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
+.g-contig:hover { border-color: var(--accent); }
+.g-contig.sel { border-color: var(--accent); background: rgba(77, 163, 255, 0.12); }
+.g-contig-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.g-contig-title { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.g-badge { font-size: 10px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.g-badge.kind-chromosome { border-color: #4da3ff; color: #8ec5ff; }
+.g-badge.kind-plasmid { border-color: #3fc1b0; color: #7ae5d7; }
+.g-badge.circ { border-color: #b48ead; color: #d8b8d3; }
+.g-badge.ok { border-color: #3fc1b0; color: #7ae5d7; }
+.g-badge.warn { border-color: #ffb347; color: #ffd08a; }
+.g-details { padding: 0 8px 8px; }
+.g-details summary { cursor: pointer; font-size: 12px; color: var(--accent); padding: 4px 2px; }
+.g-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.g-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.g-row input:not([type=checkbox]):not([type=file]), .g-row select { flex: 1; min-width: 90px; }
+.g-form input, .g-form select, .g-form textarea { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; font-size: 12px; font-family: inherit; }
+.g-form textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; resize: vertical; }
+.g-file { font-size: 11px; max-width: 155px; }
+.g-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.g-warn { background: rgba(255, 179, 71, 0.14); border: 1px solid #ffb347; color: #ffd699; border-radius: 6px; padding: 8px 12px; font-size: 12px; line-height: 1.45; }
+.g-warn[hidden] { display: none; }
+.g-track { padding: 10px 12px; min-height: 110px; overflow-x: auto; }
+.g-track svg { display: block; width: 100%; height: 105px; }
+.g-feat-bar { cursor: pointer; transition: opacity 0.12s; }
+.g-feat-bar:hover { opacity: 0.85; }
+.g-table-wrap { overflow-x: auto; max-height: 230px; overflow-y: auto; }
+.g-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.g-table th, .g-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.g-table th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+.g-table tbody tr { cursor: pointer; }
+.g-table tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+.g-table tbody tr.sel { background: rgba(77, 163, 255, 0.14); }
+.g-role-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.g-edit-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.g-fields { display: flex; flex-direction: column; gap: 6px; }
+.g-hist-wrap { padding: 8px; border-left: 1px solid var(--line); max-height: 180px; overflow-y: auto; }
+.g-edit-hist { margin: 0; padding-left: 18px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.g-empty { padding: 14px; color: var(--muted); font-size: 12px; text-align: center; }

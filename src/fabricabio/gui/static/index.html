@@ -33,6 +33,7 @@
 <nav class="tabs" role="tablist" aria-label="Workspace tabs">
   <button class="tab on" role="tab" data-tab="design" title="Feature tree, 3D viewer and properties">Design</button>
   <button class="tab" role="tab" data-tab="scale" title="Protein, cell, tissue and organism levels">Scale</button>
+  <button class="tab" role="tab" data-tab="genome" title="Multi-chromosome genome editing and GenBank/FASTA/SBOL3 I/O">Genome</button>
 </nav>
 
 <section id="scaleView" class="scale-view" hidden>
@@ -41,6 +42,139 @@
     <div id="ruler" class="ruler"></div>
   </div>
   <div id="scaleCards" class="scale-cards"></div>
+</section>
+
+
+<section id="genomeView" class="genome-view" hidden>
+  <aside class="g-col g-left">
+    <section class="panel">
+      <div class="panel-h">
+        <span>Genome <span class="muted small" id="gMeta"></span></span>
+        <span class="g-actions">
+          <button class="btn" id="gDemoBtn" title="Load synthetic 2-contig demo (chr1 + pExpression)">Load demo</button>
+          <button class="btn" id="gClearBtn" title="Detach genome from design">Clear</button>
+        </span>
+      </div>
+      <div id="gContigs" class="g-contigs"></div>
+      <details class="g-details" id="gAddDetails">
+        <summary>+ Add chromosome / plasmid</summary>
+        <div class="g-form">
+          <div class="g-row">
+            <input id="gAddName" placeholder="Name (e.g. pReporter)" />
+            <select id="gAddKind">
+              <option value="chromosome">chromosome</option>
+              <option value="plasmid" selected>plasmid</option>
+              <option value="contig">contig</option>
+            </select>
+          </div>
+          <label class="g-check"><input type="checkbox" id="gAddCirc" checked /> Circular topology</label>
+          <textarea id="gAddSeq" rows="3" placeholder="DNA sequence (A/C/G/T/N)..."></textarea>
+          <button class="btn primary" id="gAddBtn">Add contig</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-h">Import (GenBank · FASTA · SBOL3)</div>
+      <div class="g-form">
+        <div class="g-row">
+          <select id="gImpFmt">
+            <option value="genbank">GenBank (.gb / .gbk)</option>
+            <option value="fasta">FASTA (.fa / .fasta)</option>
+            <option value="xml">SBOL3 RDF/XML (.xml)</option>
+            <option value="ttl">SBOL3 Turtle (.ttl)</option>
+            <option value="nt">SBOL3 N-Triples (.nt)</option>
+            <option value="json-ld">SBOL3 JSON-LD (.jsonld)</option>
+          </select>
+          <input type="file" id="gImpFile" class="g-file" />
+        </div>
+        <div class="g-row">
+          <input id="gImpName" placeholder="Genome name (optional)" />
+          <label class="g-check"><input type="checkbox" id="gImpCirc" /> Circular (FASTA)</label>
+        </div>
+        <textarea id="gImpText" rows="4" placeholder="Paste GenBank, FASTA, or SBOL3 text here, or choose a file..."></textarea>
+        <button class="btn primary" id="gImpBtn">Import genome</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-h">Export <span class="muted small" id="gExpBadge"></span></div>
+      <div class="g-form">
+        <div class="g-row">
+          <select id="gExpFmt">
+            <option value="genbank">GenBank (.gb)</option>
+            <option value="fasta">FASTA (.fasta)</option>
+            <option value="xml">SBOL3 RDF/XML (.xml)</option>
+            <option value="ttl" selected>SBOL3 Turtle (.ttl)</option>
+            <option value="nt">SBOL3 N-Triples (.nt)</option>
+            <option value="json-ld">SBOL3 JSON-LD (.jsonld)</option>
+          </select>
+          <button class="btn" id="gExpBtn">Export</button>
+          <button class="btn" id="gExpDlBtn" disabled>Download</button>
+        </div>
+        <textarea id="gExpText" rows="5" readonly placeholder="Click Export to generate GenBank, FASTA, or validated SBOL3..."></textarea>
+      </div>
+    </section>
+  </aside>
+
+  <div class="g-col g-main">
+    <div id="gWarnings" class="g-warn" hidden></div>
+
+    <section class="panel">
+      <div class="panel-h">
+        <span id="gTrackTitle">Annotation track</span>
+        <span class="muted small" id="gTrackMeta"></span>
+      </div>
+      <div id="gTrack" class="g-track"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-h">
+        <span>Features &amp; CDS translation</span>
+        <span class="muted small" id="gFeatCount"></span>
+      </div>
+      <div class="g-table-wrap">
+        <table class="g-table">
+          <thead>
+            <tr>
+              <th>ID</th><th>Name</th><th>Role</th><th>Strand</th><th>Coords (bp)</th><th>CDS Status</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="gFeatBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-h">
+        <span>Interactive genome edit</span>
+        <span class="muted small">Undo/Redo supported via top bar</span>
+      </div>
+      <div class="g-edit-grid">
+        <div class="g-form">
+          <div class="g-row">
+            <label class="muted small" for="gEditOp">Operation</label>
+            <select id="gEditOp">
+              <option value="insert">Insert part / sequence</option>
+              <option value="replace_feature">Replace feature</option>
+              <option value="mutate_codon">Mutate codon (CDS)</option>
+              <option value="knockout_feature">Knockout feature</option>
+              <option value="invert_region">Invert region</option>
+            </select>
+          </div>
+          <div id="gEditFields" class="g-fields"></div>
+          <div class="g-row">
+            <button class="btn primary" id="gEditApply">Apply edit</button>
+            <span id="gEditHint" class="muted small"></span>
+          </div>
+        </div>
+        <div class="g-hist-wrap">
+          <div class="muted small" style="margin-bottom:4px">Genome edit history</div>
+          <ol id="gEditHist" class="g-edit-hist"></ol>
+        </div>
+      </div>
+    </section>
+  </div>
 </section>
 
 <main class="grid" id="designView">

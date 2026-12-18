@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from ..backends.md_base import MDSettings
+from ..features.genome import GenomeData, MultiGenomeData, as_multi_genome
 from ..features.sequence import ALPHABETS, normalize_sequence, parse_mutation
 
 SCHEMA = "fabricabio.design/1"
@@ -316,6 +317,8 @@ class DesignDocument:
     scales: ScalesSpec = field(default_factory=ScalesSpec)
     # Optional in files: click-to-refine studies spawned from the workspace.
     refinements: tuple[RefinementSpec, ...] = ()
+    # Optional in files: single- or multi-chromosome genome attached to the design.
+    genome: MultiGenomeData | None = None
 
     # -- validation ------------------------------------------------------------
 
@@ -335,8 +338,10 @@ class DesignDocument:
         md = self.md.validated()
         stability = self.stability.validated()
         scales = self.scales.validated()
-        refinements = tuple(r.validated(replace(self, target=target, variants=variants, md=md))
-                            for r in self.refinements)
+        refinements = tuple(
+            r.validated(replace(self, target=target, variants=variants, md=md))
+            for r in self.refinements
+        )
         names = [r.name for r in refinements]
         if len(set(names)) != len(names):
             raise DesignError("duplicate refinement studies")
@@ -346,10 +351,24 @@ class DesignDocument:
             raise DesignError("stability needs MD: enable md or disable stability")
         if stability.enabled and md.snapshots < 2:
             raise DesignError("stability needs at least 2 MD snapshots (md.snapshots)")
+        genome = self.genome
+        if genome is not None:
+            try:
+                mg = as_multi_genome(genome) if isinstance(genome, GenomeData) else genome
+                genome = MultiGenomeData.from_params(mg.to_params())
+            except (ValueError, TypeError, KeyError) as error:
+                raise DesignError(f"genome: {error}") from None
         return replace(
-            self, name=self.name.strip(), target=target, structure=structure,
-            variants=variants, md=md, stability=stability, scales=scales,
+            self,
+            name=self.name.strip(),
+            target=target,
+            structure=structure,
+            variants=variants,
+            md=md,
+            stability=stability,
+            scales=scales,
             refinements=refinements,
+            genome=genome,
         )
 
     def variant(self, name: str) -> Variant:
@@ -372,6 +391,7 @@ class DesignDocument:
             "stability": asdict(self.stability),
             "scales": asdict(self.scales),
             **({"refinements": [asdict(r) for r in self.refinements]} if self.refinements else {}),
+            **({"genome": self.genome.to_params()} if self.genome is not None else {}),
         }
 
     @classmethod
@@ -394,11 +414,14 @@ class DesignDocument:
                 md=MDSpec(**data.get("md", {})),
                 stability=StabilitySpec(**data.get("stability", {})),
                 scales=ScalesSpec.from_dict(data.get("scales", {})),
-                refinements=tuple(
-                    RefinementSpec(**r) for r in data.get("refinements", [])
+                refinements=tuple(RefinementSpec(**r) for r in data.get("refinements", [])),
+                genome=(
+                    MultiGenomeData.from_params(data["genome"])
+                    if data.get("genome") is not None
+                    else None
                 ),
             )
-        except (KeyError, TypeError) as error:
+        except (KeyError, TypeError, ValueError) as error:
             raise DesignError(f"malformed design: {error}") from None
         return doc.validated()
 

@@ -24,7 +24,16 @@ from urllib.parse import parse_qs, urlparse
 from ..design.document import DesignDocument, DesignError
 from ..design.jobs import JobManager
 from ..design.session import DesignSession
-from ..design.views import jsonable, node_view, preview, scale_overview
+from ..design.views import (
+    demo_multi_genome,
+    genome_view,
+    jsonable,
+    node_view,
+    preview,
+    scale_overview,
+)
+from ..features.genome import MultiGenomeData
+from ..features.genome_io import export_genome_text, import_genome_text
 
 STATIC = Path(__file__).parent / "static"
 
@@ -223,6 +232,31 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     return self._json(preview(ws.session))
                 if url.path == "/api/scales":
                     return self._json(scale_overview(ws.session))
+                if url.path == "/api/genome":
+                    return self._json(genome_view(ws.session))
+                if url.path == "/api/genome/export":
+                    mg = ws.session.doc.genome
+                    if mg is None:
+                        raise DesignError("no genome attached to this design")
+                    fmt = query.get("format", "genbank")
+                    try:
+                        content, errs, warns = export_genome_text(mg, fmt)
+                    except (ValueError, ImportError) as error:
+                        raise DesignError(str(error)) from None
+                    ext_map = {
+                        "genbank": "gb", "gb": "gb", "gbk": "gb",
+                        "fasta": "fasta", "fa": "fasta", "fna": "fasta",
+                        "xml": "xml", "ttl": "ttl", "nt": "nt", "json-ld": "jsonld",
+                    }
+                    ext = ext_map.get(fmt.lower().lstrip("."), "txt")
+                    safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in mg.name)
+                    return self._json({
+                        "format": fmt,
+                        "filename": f"{safe or 'genome'}.{ext}",
+                        "content": content,
+                        "validation_errors": errs,
+                        "validation_warnings": warns,
+                    })
                 if url.path == "/api/adaptive":
                     report = ws.session.adaptive_report
                     return self._json({"report": None if report is None else report.to_dict()})
@@ -298,6 +332,103 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     ws.path = s.doc.save(ws.design_path(name))
                     ws.saved_revision = s.revision
                     return self._json({"ok": True, "file": ws.path.name, "state": ws.state()})
+                if url.path == "/api/genome/load":
+                    if body.get("demo"):
+                        label = s.set_genome(
+                            demo_multi_genome(), "Load demo multi-chromosome genome"
+                        )
+                    elif body.get("clear"):
+                        label = s.set_genome(None, "Clear genome")
+                    else:
+                        try:
+                            mg = MultiGenomeData.from_params(body)
+                        except (ValueError, KeyError, TypeError) as error:
+                            raise DesignError(str(error)) from None
+                        label = s.set_genome(mg, f"Load genome {mg.name}")
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
+                if url.path == "/api/genome/import":
+                    fmt = str(body.get("format", "genbank"))
+                    content = body.get("content", "")
+                    if not isinstance(content, str) or not content.strip():
+                        raise DesignError("import needs non-empty file content")
+                    try:
+                        mg = import_genome_text(
+                            content,
+                            fmt,
+                            name=body.get("name") or None,
+                            circular=bool(body.get("circular", False)),
+                            kind=str(body.get("kind", "contig")),
+                        )
+                    except (ValueError, ImportError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                    label = s.set_genome(mg, f"Import genome {mg.name} ({fmt})")
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
+                if url.path == "/api/genome/contig/add":
+                    label = s.add_genome_contig(
+                        str(body.get("name", "")),
+                        str(body.get("sequence", "")),
+                        circular=bool(body.get("circular", False)),
+                        kind=str(body.get("kind", "chromosome")),
+                        description=str(body.get("description", "")),
+                        annotations=body.get("annotations", ()),
+                    )
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
+                if url.path == "/api/genome/contig/remove":
+                    label = s.remove_genome_contig(str(body["contig_id"]))
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
+                if url.path == "/api/genome/contig/rename":
+                    label = s.rename_genome_contig(
+                        str(body["contig_id"]), str(body["new_name"])
+                    )
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
+                if url.path == "/api/genome/edit":
+                    label, warns = s.apply_genome_edit(body)
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "warnings": list(warns),
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
+                if url.path == "/api/genome/extract_cds":
+                    label, warns = s.sync_cds_to_target(
+                        str(body["feature_id"]),
+                        contig_id=body.get("contig_id"),
+                        translation_table=int(body.get("translation_table", 11)),
+                        target_name=body.get("target_name") or None,
+                    )
+                    return self._json({
+                        "ok": True,
+                        "label": label,
+                        "warnings": list(warns),
+                        "genome": genome_view(s),
+                        "state": ws.state(),
+                    })
                 if url.path == "/api/load":
                     path = ws.design_path(body["file"])
                     s.replace_document(DesignDocument.load(path), f"Load {path.name}")
