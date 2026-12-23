@@ -59,7 +59,37 @@
     <div class="org-scope-banner" id="orgScopeBanner">
       <b>Model scope &amp; provenance:</b> C57BL/6J parametric allometric template grounded in JAX Stock #000664 / Mouse Phenome Database growth curves and published MGI single-locus effect sizes, with an explicit irreducible environmental variance floor. Not a first-principles DNA-to-3D morphogenesis simulation.
     </div>
-    <div class="org-layout">
+    <div class="org-layout org-layout-3col">
+      <aside class="org-genome-col" id="orgGenomeSidebar" aria-label="Reference Genome Index Tree">
+        <div class="gref-header">
+          <div class="gref-title-row">
+            <span class="gref-title">Reference Genome Index</span>
+            <span class="chip gref-asm-chip" id="orgRefAssemblyChip">GRCm39</span>
+            <button class="btn small" id="orgRefLoadToggle" title="Index &amp; load a local FASTA + GFF3 reference genome" style="margin-left:auto">Local…</button>
+          </div>
+          <div class="gref-meta-line muted small" id="orgRefMetaLine">Loading reference index…</div>
+        </div>
+        <div class="gref-load-drawer" id="orgRefLoadDrawer" hidden>
+          <input type="text" id="orgRefGffPath" placeholder="Local .gff3 / .gff3.gz / .gtf path" />
+          <input type="text" id="orgRefFastaPath" placeholder="Optional local .fa / .fna FASTA path (.fai indexed)" />
+          <div class="gref-load-btns">
+            <button class="btn primary small" id="orgRefLoadBtn">Index &amp; Load</button>
+            <button class="btn small" id="orgRefBuiltinBtn">Built-in Preset</button>
+          </div>
+        </div>
+        <div class="gref-search-row">
+          <input type="search" id="orgRefSearch" placeholder="Search gene, organ, or chr4:1000-5000…" aria-label="Search reference genome index" />
+          <button class="btn small" id="orgRefSearchClear" title="Clear search" hidden>×</button>
+        </div>
+        <div class="gref-sel-banner" id="orgRefSelBanner" hidden>
+          <span id="orgRefSelText">Selected organ</span>
+          <button class="btn small" id="orgRefClearSel" title="Clear organ/region selection">Clear</button>
+        </div>
+        <div class="gref-tree" id="orgRefTree" role="tree" aria-label="Chromosomes and loci"></div>
+        <div class="gref-inspector" id="orgRefInspector">
+          <div class="muted small">Click any organ in 3D, an organ badge, or a gene above to inspect responsible loci.</div>
+        </div>
+      </aside>
       <div class="org-stage-col">
         <div class="org-canvas-wrap">
           <div class="org-canvas-stack">
@@ -98,6 +128,16 @@
             <label class="org-env-toggle" title="Animate real-time heartbeat pulse and lung/ribcage breathing from computed HR and RR">
               <input type="checkbox" id="orgLiveAnim" checked /> Live pulse
             </label>
+          </div>
+          <div class="org-region-bar" id="orgRegionBar" aria-label="Body regions">
+            <span class="org-region-lbl">Regions:</span>
+            <button class="org-reg-pill" data-org-region="coat">Coat</button>
+            <button class="org-reg-pill" data-org-region="ears">Ears</button>
+            <button class="org-reg-pill" data-org-region="tail">Tail</button>
+            <button class="org-reg-pill" data-org-region="limbs_muscle">Limbs/Muscle</button>
+            <button class="org-reg-pill" data-org-region="body_frame">Body Frame</button>
+            <button class="org-reg-pill" data-org-region="skeleton">Skeleton</button>
+            <span class="muted small" style="margin-left:auto" id="orgPickHint">Click 3D organ/region to highlight genes</span>
           </div>
           <div class="org-anat-legend" id="orgAnatomyLegend"></div>
         </div>

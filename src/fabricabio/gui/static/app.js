@@ -1070,6 +1070,11 @@ const ORG = {
   lifespanFrame: 0,
   lifespanPlaying: false,
   lifespanTimer: null,
+  // Interactive organ/region picking & bidirectional genome-tree linking
+  selectedRegion: null,
+  selectedHitPoint: null,
+  downX: 0,
+  downY: 0,
 };
 
 function formatAlleleLabel(species, symbol, allele) {
@@ -1198,6 +1203,7 @@ async function initMouseOrganism() {
     }
 
     bindOrgCanvasEvents();
+    initGenomeRefPanel();
     await loadOrganismSpecies($("orgSpecies") ? $("orgSpecies").value : "mouse");
     await refreshLifespanSavedList();
   } catch (e) {
@@ -1293,13 +1299,19 @@ async function loadOrganismSpecies(species) {
     };
   });
 
-  await runOrganism();
+  await Promise.all([runOrganism(), loadGenomeRefSpecies(sp)]);
 }
 
 function bindOrgCanvasEvents() {
   const cv = $("orgCanvas");
   if (!cv) return;
-  cv.onmousedown = (e) => { ORG.dragging = true; ORG.lastX = e.clientX; ORG.lastY = e.clientY; };
+  cv.onmousedown = (e) => {
+    ORG.dragging = true;
+    ORG.downX = e.clientX;
+    ORG.downY = e.clientY;
+    ORG.lastX = e.clientX;
+    ORG.lastY = e.clientY;
+  };
   window.addEventListener("mousemove", (e) => {
     if (!ORG.dragging) return;
     const dx = e.clientX - ORG.lastX, dy = e.clientY - ORG.lastY;
@@ -1308,7 +1320,16 @@ function bindOrgCanvasEvents() {
     ORG.pitch = Math.max(-0.2, Math.min(1.48, ORG.pitch + dy * 0.01));
     drawOrganism3D();
   });
-  window.addEventListener("mouseup", () => { ORG.dragging = false; });
+  window.addEventListener("mouseup", (e) => {
+    if (!ORG.dragging) return;
+    ORG.dragging = false;
+    if (Math.hypot(e.clientX - ORG.downX, e.clientY - ORG.downY) < 5) {
+      const rect = cv.getBoundingClientRect();
+      if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+        _pickOrganismAt(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+      }
+    }
+  });
   cv.onwheel = (e) => {
     e.preventDefault();
     ORG.zoom = Math.max(0.55, Math.min(2.2, ORG.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
@@ -1684,7 +1705,7 @@ function _initOrgWebGL(cv) {
     const fsSrc =
       "precision mediump float;" +
       "varying vec3 vNorm; varying vec3 vCol; varying vec3 vWorld;" +
-      "uniform vec3 uEye; uniform float uShell; uniform float uAlpha;" +
+      "uniform vec3 uEye; uniform float uShell; uniform float uAlpha; uniform float uHighlight;" +
       "void main() {" +
       "  vec3 N = normalize(vNorm);" +
       "  if (!gl_FrontFacing) N = -N;" +
@@ -1708,6 +1729,15 @@ function _initOrgWebGL(cv) {
       "  vec3 amb = mix(vec3(0.18, 0.17, 0.20), vec3(0.32, 0.36, 0.42), hemi);" +
       "  vec3 lit = vCol * (amb + d1 * vec3(0.95, 0.92, 0.88) + d2 * vec3(0.28, 0.34, 0.44) + d3 * vec3(0.18, 0.24, 0.30));" +
       "  lit += vec3(spec) + fresnel * mix(vCol, vec3(0.82, 0.92, 0.98), 0.5) * 0.22;" +
+      "  if (uHighlight > 0.5) {" +
+      "    vec3 glow = vec3(0.30, 0.96, 0.86);" +
+      "    lit = mix(lit * 1.28, glow, 0.24 + 0.46 * fresnel) + vec3(0.08, 0.14, 0.12);" +
+      "  } else if (uHighlight > 0.1) {" +
+      "    vec3 glow = vec3(0.30, 0.94, 0.86);" +
+      "    lit = mix(lit, glow, 0.14 + 0.28 * fresnel);" +
+      "  } else if (uHighlight < -0.5) {" +
+      "    lit *= 0.48;" +
+      "  }" +
       "  float outAlpha = uAlpha;" +
       "  if (outAlpha < 0.99) { outAlpha = clamp(outAlpha + fresnel * 0.30, 0.06, 0.85); }" +
       "  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), outAlpha);" +
@@ -1815,7 +1845,7 @@ function _projectWorld(mvp, W, H, pt) {
   };
 }
 
-function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell, alpha, modelMat) {
+function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell, alpha, modelMat, highlight) {
   const posBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.positions), gl.STATIC_DRAW);
@@ -1849,6 +1879,7 @@ function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell, alpha, modelMat) {
   gl.uniform3fv(gl.getUniformLocation(prog, "uEye"), new Float32Array(eye));
   gl.uniform1f(gl.getUniformLocation(prog, "uShell"), isShell ? 1.0 : 0.0);
   gl.uniform1f(gl.getUniformLocation(prog, "uAlpha"), effAlpha);
+  gl.uniform1f(gl.getUniformLocation(prog, "uHighlight"), highlight || 0.0);
 
   if (isShell || effAlpha < 0.99) {
     gl.enable(gl.BLEND);
@@ -1950,7 +1981,17 @@ function _drawAnatomyGroupGL(gl, prog, group, mvp, eye, phys, nowMs) {
     indices: group.tris,
   };
   const modelMat = _anatomyGroupModelMat(group, phys, nowMs);
-  _drawMeshGL(gl, prog, pseudoMesh, mvp, eye, false, 1.0, modelMat);
+  const sel = ORG.selectedRegion;
+  let hl = 0.0;
+  if (sel) {
+    const internalIds = ["skeleton", "ribcage", "brain", "heart", "lungs", "liver", "gi_tract", "kidneys"];
+    if (group.id === sel || (sel === "skeleton" && group.id === "ribcage")) {
+      hl = 1.0;
+    } else if (internalIds.includes(sel)) {
+      hl = -1.0;
+    }
+  }
+  _drawMeshGL(gl, prog, pseudoMesh, mvp, eye, false, 1.0, modelMat, hl);
 }
 
 function _syncOrgAnimLoop() {
@@ -2010,10 +2051,22 @@ function renderAnatomyLegend(anatomy) {
   el.innerHTML = anatomy.groups.map((g) => {
     const c = g.color || [0.8, 0.8, 0.8];
     const rgb = "rgb(" + Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," + Math.round(c[2] * 255) + ")";
-    return '<span class="org-leg-item" title="' + esc(g.label) + ': ' + fmtMass(g.mass_g) + ' (' + g.volume_cm3.toFixed(2) + ' cm³)">' +
+    const isSel = ORG.selectedRegion === g.id ? " sel" : "";
+    return '<button type="button" class="org-leg-item clickable' + isSel + '" data-org-region="' + esc(g.id) + '" title="Click to highlight ' + esc(g.label) + ' and responsible loci (' + fmtMass(g.mass_g) + ', ' + g.volume_cm3.toFixed(2) + ' cm³)">' +
       '<span class="org-leg-swatch" style="background:' + rgb + '"></span>' +
-      '<span>' + esc(g.label) + ' ' + fmtMass(g.mass_g) + '</span></span>';
+      '<span>' + esc(g.label) + ' ' + fmtMass(g.mass_g) + '</span></button>';
   }).join("");
+  el.querySelectorAll("[data-org-region]").forEach((btn) => {
+    btn.onclick = () => {
+      const reg = btn.dataset.orgRegion;
+      if (ORG.viewMode === "surface") {
+        ORG.viewMode = "xray";
+        document.querySelectorAll("[data-org-view]").forEach((b) => b.classList.toggle("on", b.dataset.orgView === "xray"));
+        _syncOrgAnimLoop();
+      }
+      selectOrganRegion(reg, { source: "legend" });
+    };
+  });
 }
 
 function renderOrganismPhysiology(phys) {
@@ -2190,10 +2243,12 @@ function drawOrganism3D() {
     }
 
     // 2. Outer skin mesh: opaque in Surface mode, translucent alpha-blended in X-Ray mode, hidden in Organs mode
+    const outerRegions = ["coat", "ears", "tail", "limbs_muscle", "body_frame"];
+    const outerHl = (ORG.selectedRegion && outerRegions.includes(ORG.selectedRegion)) ? 0.35 : 0.0;
     if (viewMode === "surface") {
-      _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, 1.0);
+      _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, 1.0, null, outerHl);
     } else if (viewMode === "xray") {
-      _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, ORG.skinOpacity);
+      _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, ORG.skinOpacity, null, outerHl);
     }
 
     // 3. Optional +1 sigma uncertainty envelope shell
@@ -2263,6 +2318,47 @@ function drawOrganism3D() {
   ctx.font = "11px Inter, system-ui, sans-serif";
   ctx.fillText(sbMm + " mm", 16 + sbPx + 6, cssH - 14);
 
+  // Selected organ/region 3D target ring & HUD pill
+  if (ORG.selectedRegion) {
+    let focusPt = ORG.selectedHitPoint;
+    if (!focusPt && active.anatomy && active.anatomy.groups) {
+      const grp = active.anatomy.groups.find((g) => g.id === ORG.selectedRegion);
+      if (grp && grp.pivot) focusPt = grp.pivot;
+    }
+    if (focusPt) {
+      const sp = _projectWorld(cam.mvp, cssW, cssH, focusPt);
+      if (sp && sp.sx >= 0 && sp.sx <= cssW && sp.sy >= 0 && sp.sy <= cssH) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(94, 242, 223, 0.92)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sp.sx, sp.sy, 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(94, 242, 223, 0.25)";
+        ctx.beginPath();
+        ctx.arc(sp.sx, sp.sy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    const rLbl = GREF.regionLabels[ORG.selectedRegion] || ORG.selectedRegion;
+    const pillTxt = "Selected: " + rLbl;
+    ctx.save();
+    ctx.font = "600 11px Inter, system-ui, sans-serif";
+    const tw = ctx.measureText(pillTxt).width;
+    ctx.fillStyle = "rgba(10, 26, 30, 0.86)";
+    ctx.strokeStyle = "rgba(94, 242, 223, 0.72)";
+    ctx.lineWidth = 1;
+    const px = Math.max(12, cssW - tw - 30);
+    ctx.beginPath();
+    ctx.roundRect(px, 12, tw + 18, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#c9fff7";
+    ctx.fillText(pillTxt, px + 9, 26);
+    ctx.restore();
+  }
+
   // Renderer quality badge (bottom-right)
   const modeLbl = ORG.renderMode === "webgl"
     ? "WebGL HD · " + mesh.face_count + " tris"
@@ -2308,4 +2404,664 @@ function drawOrganism3D() {
     }
   }
   ctx.restore();
+}
+
+
+// -- Reference Genome Index Tree & Interactive 3D Organ/Region Picking -------
+const GREF = {
+  inited: false,
+  species: "mouse",
+  status: null,
+  childrenCache: {},
+  nodeById: {},
+  expanded: new Set(["root"]),
+  highlightedNodeIds: new Set(),
+  selectedNodeId: null,
+  searchQuery: "",
+  searchResults: null,
+  searchTimer: null,
+  regionLabels: {
+    brain: "Brain & CNS",
+    heart: "Heart & Cardiovascular",
+    lungs: "Lungs & Respiratory",
+    liver: "Liver & Metabolism",
+    gi_tract: "GI Tract & Cecum",
+    kidneys: "Kidneys & Renal",
+    skeleton: "Skeleton & Bone",
+    ribcage: "Ribcage & Thorax",
+    coat: "Coat & Pigmentation",
+    ears: "Ears & Pinna",
+    tail: "Tail & Caudal Axis",
+    limbs_muscle: "Limbs & Skeletal Muscle",
+    body_frame: "Body Frame & Growth",
+  },
+};
+
+function initGenomeRefPanel() {
+  if (GREF.inited) return;
+  GREF.inited = true;
+
+  const loadToggle = $("orgRefLoadToggle");
+  const loadDrawer = $("orgRefLoadDrawer");
+  if (loadToggle && loadDrawer) {
+    loadToggle.onclick = () => { loadDrawer.hidden = !loadDrawer.hidden; };
+  }
+
+  const loadBtn = $("orgRefLoadBtn");
+  if (loadBtn) {
+    loadBtn.onclick = async () => {
+      const gffPath = ($("orgRefGffPath") ? $("orgRefGffPath").value : "").trim();
+      const fastaPath = ($("orgRefFastaPath") ? $("orgRefFastaPath").value : "").trim();
+      if (!gffPath) { toast("Enter a local .gff3 / .gtf path first", false); return; }
+      loadBtn.disabled = true;
+      loadBtn.textContent = "Indexing…";
+      try {
+        await api("/api/genome/ref/load", {
+          species: ORG.species,
+          gff_path: gffPath,
+          fasta_path: fastaPath || undefined,
+        });
+        toast("Indexed local reference genome", true);
+        if (loadDrawer) loadDrawer.hidden = true;
+        await loadGenomeRefSpecies(ORG.species);
+      } catch (e) {
+        toast("Genome index error: " + e.message, false);
+      } finally {
+        loadBtn.disabled = false;
+        loadBtn.textContent = "Index & Load";
+      }
+    };
+  }
+
+  const builtinBtn = $("orgRefBuiltinBtn");
+  if (builtinBtn) {
+    builtinBtn.onclick = async () => {
+      try {
+        await api("/api/genome/ref/load", { species: ORG.species, preset: "builtin" });
+        toast("Restored built-in reference preset", true);
+        if (loadDrawer) loadDrawer.hidden = true;
+        await loadGenomeRefSpecies(ORG.species);
+      } catch (e) {
+        toast("Preset restore error: " + e.message, false);
+      }
+    };
+  }
+
+  const searchIn = $("orgRefSearch");
+  const searchClear = $("orgRefSearchClear");
+  if (searchIn) {
+    searchIn.oninput = () => {
+      const val = searchIn.value.trim();
+      if (searchClear) searchClear.hidden = !val;
+      if (GREF.searchTimer) clearTimeout(GREF.searchTimer);
+      GREF.searchTimer = setTimeout(() => runGenomeRefSearch(val), 180);
+    };
+  }
+  if (searchClear) {
+    searchClear.onclick = () => {
+      if (searchIn) searchIn.value = "";
+      searchClear.hidden = true;
+      GREF.searchQuery = "";
+      GREF.searchResults = null;
+      renderGenomeRefTree();
+    };
+  }
+
+  const clearSel = $("orgRefClearSel");
+  if (clearSel) clearSel.onclick = () => clearOrganSelection();
+
+  document.querySelectorAll("#orgRegionBar [data-org-region]").forEach((btn) => {
+    btn.onclick = () => {
+      const reg = btn.dataset.orgRegion;
+      if (reg === "skeleton" && ORG.viewMode === "surface") {
+        ORG.viewMode = "xray";
+        document.querySelectorAll("[data-org-view]").forEach((b) => b.classList.toggle("on", b.dataset.orgView === "xray"));
+        _syncOrgAnimLoop();
+      }
+      selectOrganRegion(reg, { source: "region-pill" });
+    };
+  });
+}
+
+async function loadGenomeRefSpecies(species) {
+  const sp = species === "rabbit" ? "rabbit" : "mouse";
+  GREF.species = sp;
+  GREF.childrenCache = {};
+  GREF.nodeById = {};
+  GREF.expanded = new Set(["root"]);
+  GREF.highlightedNodeIds = new Set();
+  GREF.selectedNodeId = null;
+  GREF.searchQuery = "";
+  GREF.searchResults = null;
+  ORG.selectedRegion = null;
+  ORG.selectedHitPoint = null;
+  _syncRegionSelectionUI();
+
+  const searchIn = $("orgRefSearch");
+  if (searchIn) searchIn.value = "";
+  const searchClear = $("orgRefSearchClear");
+  if (searchClear) searchClear.hidden = true;
+  const banner = $("orgRefSelBanner");
+  if (banner) banner.hidden = true;
+
+  try {
+    const [st, rootData] = await Promise.all([
+      api("/api/genome/ref/status?species=" + encodeURIComponent(sp)),
+      api("/api/genome/ref/tree?species=" + encodeURIComponent(sp) + "&node_id=root"),
+    ]);
+    GREF.status = st;
+    GREF.childrenCache["root"] = rootData.children || [];
+    for (const ch of GREF.childrenCache["root"]) GREF.nodeById[ch.id] = ch;
+
+    const asmChip = $("orgRefAssemblyChip");
+    if (asmChip) asmChip.textContent = st.assembly || (sp === "rabbit" ? "mOryCun1.1" : "GRCm39");
+    const metaLine = $("orgRefMetaLine");
+    if (metaLine) {
+      metaLine.textContent =
+        st.chromosome_count + " chrs · " + st.gene_count + " loci (" +
+        st.coupled_gene_count + " MODEL)" + (st.fasta_loaded ? " · .fai FASTA" : " · preset");
+    }
+    const insp = $("orgRefInspector");
+    if (insp) {
+      insp.innerHTML = '<div class="muted small">Click any organ in 3D, an organ badge, or a gene above to inspect responsible loci.</div>';
+    }
+    renderGenomeRefTree();
+  } catch (e) {
+    const metaLine = $("orgRefMetaLine");
+    if (metaLine) metaLine.textContent = "Index load error: " + e.message;
+  }
+}
+
+async function _ensureTreeNodeLoaded(nodeId) {
+  if (GREF.childrenCache[nodeId]) return GREF.childrenCache[nodeId];
+  const data = await api(
+    "/api/genome/ref/tree?species=" + encodeURIComponent(GREF.species) +
+    "&node_id=" + encodeURIComponent(nodeId)
+  );
+  const children = data.children || [];
+  GREF.childrenCache[nodeId] = children;
+  for (const ch of children) GREF.nodeById[ch.id] = ch;
+  return children;
+}
+
+async function toggleGenomeRefNode(nodeId) {
+  if (GREF.expanded.has(nodeId)) {
+    GREF.expanded.delete(nodeId);
+    renderGenomeRefTree();
+    return;
+  }
+  GREF.expanded.add(nodeId);
+  if (!GREF.childrenCache[nodeId]) {
+    try {
+      await _ensureTreeNodeLoaded(nodeId);
+    } catch (e) {
+      toast("Tree expand error: " + e.message, false);
+    }
+  }
+  renderGenomeRefTree();
+}
+
+async function runGenomeRefSearch(q) {
+  GREF.searchQuery = q;
+  if (!q) {
+    GREF.searchResults = null;
+    renderGenomeRefTree();
+    return;
+  }
+  try {
+    const data = await api(
+      "/api/genome/ref/search?species=" + encodeURIComponent(GREF.species) +
+      "&q=" + encodeURIComponent(q)
+    );
+    GREF.searchResults = data.results || [];
+    for (const r of GREF.searchResults) GREF.nodeById[r.id] = r;
+    renderGenomeRefTree();
+  } catch (e) {
+    toast("Genome search error: " + e.message, false);
+  }
+}
+
+function _syncRegionSelectionUI() {
+  const reg = ORG.selectedRegion;
+  document.querySelectorAll("#orgRegionBar [data-org-region]").forEach((btn) => {
+    btn.classList.toggle("sel", btn.dataset.orgRegion === reg);
+  });
+  document.querySelectorAll("#orgAnatomyLegend [data-org-region]").forEach((btn) => {
+    btn.classList.toggle("sel", btn.dataset.orgRegion === reg);
+  });
+}
+
+function clearOrganSelection() {
+  ORG.selectedRegion = null;
+  ORG.selectedHitPoint = null;
+  GREF.highlightedNodeIds = new Set();
+  const banner = $("orgRefSelBanner");
+  if (banner) banner.hidden = true;
+  _syncRegionSelectionUI();
+  renderGenomeRefTree();
+  drawOrganism3D();
+}
+
+async function selectOrganRegion(regionId, opts) {
+  const options = opts || {};
+  ORG.selectedRegion = regionId;
+  ORG.selectedHitPoint = options.hitPoint || null;
+  _syncRegionSelectionUI();
+  drawOrganism3D();
+
+  // Clear active text search so the full tree auto-expands cleanly to highlighted loci
+  if (GREF.searchQuery) {
+    GREF.searchQuery = "";
+    GREF.searchResults = null;
+    const searchIn = $("orgRefSearch");
+    if (searchIn) searchIn.value = "";
+    const searchClear = $("orgRefSearchClear");
+    if (searchClear) searchClear.hidden = true;
+  }
+
+  try {
+    const data = await api(
+      "/api/genome/ref/organ_loci?species=" + encodeURIComponent(GREF.species) +
+      "&region=" + encodeURIComponent(regionId)
+    );
+    const loci = data.loci || [];
+    GREF.highlightedNodeIds = new Set(loci.map((l) => l.id));
+
+    const banner = $("orgRefSelBanner");
+    const bannerTxt = $("orgRefSelText");
+    if (banner && bannerTxt) {
+      banner.hidden = false;
+      bannerTxt.textContent =
+        "Selected: " + (data.region_label || regionId) + " — " + loci.length +
+        " loci (" + (data.coupled_count || 0) + " MODEL · " + (data.reference_count || 0) + " REF)";
+    }
+
+    // Load and expand every ancestor along path_ids for all responsible loci
+    const ancestorsToLoad = new Set();
+    for (const loc of loci) {
+      GREF.nodeById[loc.id] = loc;
+      const path = loc.path_ids || [];
+      for (let i = 0; i < path.length - 1; i++) {
+        ancestorsToLoad.add(path[i]);
+        GREF.expanded.add(path[i]);
+      }
+    }
+    await Promise.all(Array.from(ancestorsToLoad).map((aid) => _ensureTreeNodeLoaded(aid)));
+    renderGenomeRefTree();
+
+    // Scroll first highlighted gene into view
+    const treeEl = $("orgRefTree");
+    if (treeEl) {
+      const firstHl = treeEl.querySelector(".gref-row.hl");
+      if (firstHl && firstHl.scrollIntoView) {
+        firstHl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+
+    if (!options.keepInspector && loci.length > 0) {
+      GREF.selectedNodeId = loci[0].id;
+      await inspectGenomeRefNode(loci[0]);
+      renderGenomeRefTree();
+    }
+  } catch (e) {
+    toast("Organ-loci lookup error: " + e.message, false);
+  }
+}
+
+async function inspectGenomeRefNode(node) {
+  const insp = $("orgRefInspector");
+  if (!insp || !node) return;
+  const badge = node.coupled_to_model
+    ? '<span class="gref-badge model" title="Actively coupled to the 3D organism &amp; physiology simulator">MODEL</span>'
+    : '<span class="gref-badge ref" title="Reference-annotated organ/region locus (not kinetically simulated in 3D)">REF</span>';
+  const organsHtml = (node.organs || []).map((o) =>
+    '<button type="button" class="gref-organ-tag' + (ORG.selectedRegion === o ? " active" : "") +
+    '" data-insp-organ="' + esc(o) + '">' + esc(GREF.regionLabels[o] || o) + "</button>"
+  ).join("");
+  const countsTxt = (node.transcript_count != null)
+    ? (" · " + node.transcript_count + " tx · " + (node.exon_count || 0) + " exons")
+    : "";
+  const jumpBtn = (node.coupled_to_model && node.model_locus)
+    ? '<button type="button" class="btn primary small" id="grefJumpLocusBtn" data-jump-locus="' + esc(node.model_locus) + '">Jump to ' + esc(node.model_locus) + ' Allele Control →</button>'
+    : "";
+
+  insp.innerHTML =
+    '<div class="gref-insp-head">' +
+      '<span class="gref-insp-sym">' + esc(node.symbol || node.label) + "</span>" +
+      badge +
+      '<span class="gref-insp-coord">' + esc(node.contig || "") + ":" + Number(node.start || 0).toLocaleString() + "–" + Number(node.end || 0).toLocaleString() + " (" + esc(node.strand || "+") + ")" + esc(countsTxt) + "</span>" +
+    "</div>" +
+    (node.name && node.name !== node.symbol ? '<div class="muted small">' + esc(node.name) + "</div>" : "") +
+    (node.role ? '<div class="gref-insp-role">' + esc(node.role) + "</div>" : "") +
+    (organsHtml ? '<div class="gref-insp-tags">' + organsHtml + "</div>" : "") +
+    '<div id="grefSliceBox" class="muted small"></div>' +
+    (jumpBtn ? '<div class="gref-insp-actions">' + jumpBtn + "</div>" : "");
+
+  insp.querySelectorAll("[data-insp-organ]").forEach((b) => {
+    b.onclick = () => {
+      const reg = b.dataset.inspOrgan;
+      const internalIds = ["skeleton", "ribcage", "brain", "heart", "lungs", "liver", "gi_tract", "kidneys"];
+      if (internalIds.includes(reg) && ORG.viewMode === "surface") {
+        ORG.viewMode = "xray";
+        document.querySelectorAll("[data-org-view]").forEach((x) => x.classList.toggle("on", x.dataset.orgView === "xray"));
+        _syncOrgAnimLoop();
+      }
+      selectOrganRegion(reg, { source: "inspector", keepInspector: true });
+    };
+  });
+
+  const jBtn = $("grefJumpLocusBtn");
+  if (jBtn) {
+    jBtn.onclick = () => {
+      const sym = jBtn.dataset.jumpLocus;
+      const sel = document.querySelector('#orgLociGrid select[data-locus="' + CSS.escape(sym) + '"]');
+      if (sel) {
+        const card = sel.closest(".org-locus-item");
+        if (card) {
+          card.scrollIntoView({ block: "center", behavior: "smooth" });
+          card.classList.add("flash");
+          setTimeout(() => card.classList.remove("flash"), 1400);
+        }
+        sel.focus();
+      }
+    };
+  }
+
+  // Fetch sequence slice preview (when local FASTA is loaded) or patch/coordinate summary
+  if (node.contig && node.start && node.end) {
+    try {
+      const sl = await api(
+        "/api/genome/ref/slice?species=" + encodeURIComponent(GREF.species) +
+        "&contig=" + encodeURIComponent(node.contig) +
+        "&start=" + encodeURIComponent(node.start) +
+        "&end=" + encodeURIComponent(Math.min(node.end, node.start + 499))
+      );
+      const sb = $("grefSliceBox");
+      if (!sb) return;
+      if (sl.has_sequence && sl.sequence) {
+        sb.innerHTML =
+          '<div class="gref-insp-seq" title="FASTA .fai byte-offset slice (' + sl.length + ' bp)">' +
+          esc(sl.sequence.slice(0, 180)) + (sl.sequence.length > 180 ? "…" : "") + "</div>";
+      } else if (sl.applied_patches && sl.applied_patches.length) {
+        sb.textContent = sl.applied_patches.length + " copy-on-write patch(es) active on this locus.";
+      } else {
+        sb.textContent = "Span: " + (node.end - node.start + 1).toLocaleString() + " bp · Load local FASTA (.fai) to view base pairs.";
+      }
+    } catch (_e) {
+      // Non-fatal
+    }
+  }
+}
+
+function renderGenomeRefTree() {
+  const container = $("orgRefTree");
+  if (!container) return;
+
+  if (GREF.searchResults !== null) {
+    if (!GREF.searchResults.length) {
+      container.innerHTML = '<div class="muted small" style="padding:10px">No loci matched "' + esc(GREF.searchQuery) + '".</div>';
+      return;
+    }
+    container.innerHTML = GREF.searchResults.map((node) => _renderTreeRowHtml(node, 0, true)).join("");
+    _bindTreeRowEvents(container);
+    return;
+  }
+
+  const rootChildren = GREF.childrenCache["root"] || [];
+  if (!rootChildren.length) {
+    container.innerHTML = '<div class="muted small" style="padding:10px">No chromosomes indexed.</div>';
+    return;
+  }
+
+  const parts = [];
+  const renderBranch = (nodes, depth) => {
+    for (const node of nodes) {
+      parts.push('<div class="gref-node-wrap">');
+      parts.push(_renderTreeRowHtml(node, depth, false));
+      if (node.has_children && GREF.expanded.has(node.id)) {
+        const ch = GREF.childrenCache[node.id];
+        parts.push('<div class="gref-children">');
+        if (ch && ch.length) {
+          renderBranch(ch, depth + 1);
+        } else {
+          parts.push('<div class="muted small" style="padding:2px 8px 2px ' + (14 + (depth + 1) * 14) + 'px">Loading…</div>');
+        }
+        parts.push("</div>");
+      }
+      parts.push("</div>");
+    }
+  };
+  renderBranch(rootChildren, 0);
+  container.innerHTML = parts.join("");
+  _bindTreeRowEvents(container);
+}
+
+function _renderTreeRowHtml(node, depth, isSearchResult) {
+  const padLeft = 8 + depth * 13;
+  const isExp = GREF.expanded.has(node.id);
+  const isHl = GREF.highlightedNodeIds.has(node.id);
+  const isSel = GREF.selectedNodeId === node.id;
+  const caret = (!isSearchResult && node.has_children) ? (isExp ? "▾" : "▸") : "·";
+
+  let kindBadge = "";
+  if (node.kind === "chromosome" || node.kind === "scaffold") {
+    kindBadge = '<span class="gref-kind chrom">chr</span>';
+  } else if (node.kind === "bin") {
+    kindBadge = '<span class="gref-kind bin">bin</span>';
+  } else if (node.kind === "transcript") {
+    kindBadge = '<span class="gref-kind tx">mRNA</span>';
+  } else if (node.kind !== "gene" && node.kind !== "folder") {
+    kindBadge = '<span class="gref-kind sub">' + esc(node.kind) + "</span>";
+  }
+
+  let scopeBadge = "";
+  if (node.kind === "gene") {
+    scopeBadge = node.coupled_to_model
+      ? '<span class="gref-badge model">MODEL</span>'
+      : '<span class="gref-badge ref">REF</span>';
+  }
+
+  let rightMeta = "";
+  if (node.kind === "chromosome" || node.kind === "scaffold" || node.kind === "bin" || node.kind === "folder") {
+    rightMeta = '<span class="gref-cnt">' + (node.count || 0) + "</span>";
+  } else if (isSearchResult && node.contig) {
+    rightMeta = '<span class="gref-cnt">' + esc(node.contig) + "</span>";
+  }
+
+  return (
+    '<div class="gref-row' + (isHl ? " hl" : "") + (isSel ? " sel" : "") + '" ' +
+      'data-gref-id="' + esc(node.id) + '" data-gref-kind="' + esc(node.kind) + '" ' +
+      'style="padding-left:' + padLeft + 'px" title="' + esc(node.role || node.label) + '">' +
+      '<span class="gref-caret" data-gref-toggle="' + esc(node.id) + '">' + caret + "</span>" +
+      kindBadge +
+      '<span class="gref-lbl">' + esc(node.label) + "</span>" +
+      scopeBadge +
+      rightMeta +
+    "</div>"
+  );
+}
+
+function _bindTreeRowEvents(container) {
+  container.querySelectorAll(".gref-row").forEach((row) => {
+    row.onclick = async (e) => {
+      const nid = row.dataset.grefId;
+      const kind = row.dataset.grefKind;
+      const node = GREF.nodeById[nid];
+      if (e.target && e.target.dataset && e.target.dataset.grefToggle && node && node.has_children) {
+        await toggleGenomeRefNode(nid);
+        return;
+      }
+      if (kind === "chromosome" || kind === "scaffold" || kind === "bin" || kind === "folder" || kind === "transcript") {
+        if (node && node.has_children) await toggleGenomeRefNode(nid);
+        return;
+      }
+      if (kind === "gene" && node) {
+        GREF.selectedNodeId = nid;
+        await inspectGenomeRefNode(node);
+        // Highlight primary organ in 3D when clicking a gene in the tree
+        if (node.organs && node.organs.length) {
+          const primary = node.organs[0];
+          const internalIds = ["skeleton", "ribcage", "brain", "heart", "lungs", "liver", "gi_tract", "kidneys"];
+          if (internalIds.includes(primary) && ORG.viewMode === "surface") {
+            ORG.viewMode = "xray";
+            document.querySelectorAll("[data-org-view]").forEach((b) => b.classList.toggle("on", b.dataset.orgView === "xray"));
+            _syncOrgAnimLoop();
+          }
+          ORG.selectedRegion = primary;
+          ORG.selectedHitPoint = null;
+          _syncRegionSelectionUI();
+          drawOrganism3D();
+        }
+        renderGenomeRefTree();
+      }
+    };
+  });
+}
+
+// -- 3D Ray-Casting Click Picker (Inverse MVP + Moller-Trumbore) -------------
+
+function _mat4Invert(m) {
+  const out = new Float32Array(16);
+  const m00 = m[0], m01 = m[1], m02 = m[2], m03 = m[3];
+  const m10 = m[4], m11 = m[5], m12 = m[6], m13 = m[7];
+  const m20 = m[8], m21 = m[9], m22 = m[10], m23 = m[11];
+  const m30 = m[12], m31 = m[13], m32 = m[14], m33 = m[15];
+
+  const b00 = m00 * m11 - m01 * m10, b01 = m00 * m12 - m02 * m10;
+  const b02 = m00 * m13 - m03 * m10, b03 = m01 * m12 - m02 * m11;
+  const b04 = m01 * m13 - m03 * m11, b05 = m02 * m13 - m03 * m12;
+  const b06 = m20 * m31 - m21 * m30, b07 = m20 * m32 - m22 * m30;
+  const b08 = m20 * m33 - m23 * m30, b09 = m21 * m32 - m22 * m31;
+  const b10 = m21 * m33 - m23 * m31, b11 = m22 * m33 - m23 * m32;
+
+  let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+  if (Math.abs(det) < 1e-12) return null;
+  det = 1.0 / det;
+
+  out[0] = (m11 * b11 - m12 * b10 + m13 * b09) * det;
+  out[1] = (m02 * b10 - m01 * b11 - m03 * b09) * det;
+  out[2] = (m31 * b05 - m32 * b04 + m33 * b03) * det;
+  out[3] = (m22 * b04 - m21 * b05 - m23 * b03) * det;
+  out[4] = (m12 * b08 - m10 * b11 - m13 * b07) * det;
+  out[5] = (m00 * b11 - m02 * b08 + m03 * b07) * det;
+  out[6] = (m32 * b02 - m30 * b05 - m33 * b01) * det;
+  out[7] = (m20 * b05 - m22 * b02 + m23 * b01) * det;
+  out[8] = (m10 * b10 - m11 * b08 + m13 * b06) * det;
+  out[9] = (m01 * b08 - m00 * b10 - m03 * b06) * det;
+  out[10] = (m30 * b04 - m31 * b02 + m33 * b00) * det;
+  out[11] = (m21 * b02 - m20 * b04 - m23 * b00) * det;
+  out[12] = (m11 * b07 - m10 * b09 - m12 * b06) * det;
+  out[13] = (m00 * b09 - m01 * b07 + m02 * b06) * det;
+  out[14] = (m31 * b01 - m30 * b03 - m32 * b00) * det;
+  out[15] = (m20 * b03 - m21 * b01 + m22 * b00) * det;
+  return out;
+}
+
+function _unprojectPoint(invM, nx, ny, nz) {
+  const x = invM[0] * nx + invM[4] * ny + invM[8] * nz + invM[12];
+  const y = invM[1] * nx + invM[5] * ny + invM[9] * nz + invM[13];
+  const z = invM[2] * nx + invM[6] * ny + invM[10] * nz + invM[14];
+  const w = invM[3] * nx + invM[7] * ny + invM[11] * nz + invM[15];
+  if (Math.abs(w) < 1e-8) return null;
+  return [x / w, y / w, z / w];
+}
+
+function _rayIntersectsMesh(orig, dir, verts, tris) {
+  if (!verts || !tris || !tris.length) return null;
+  let bestT = Infinity;
+  let bestPt = null;
+  const ox = orig[0], oy = orig[1], oz = orig[2];
+  const dx = dir[0], dy = dir[1], dz = dir[2];
+  const EPS = 1e-6;
+
+  for (let i = 0; i < tris.length; i += 3) {
+    const i0 = tris[i] * 3, i1 = tris[i + 1] * 3, i2 = tris[i + 2] * 3;
+    const v0x = verts[i0], v0y = verts[i0 + 1], v0z = verts[i0 + 2];
+    const e1x = verts[i1] - v0x, e1y = verts[i1 + 1] - v0y, e1z = verts[i1 + 2] - v0z;
+    const e2x = verts[i2] - v0x, e2y = verts[i2 + 1] - v0y, e2z = verts[i2 + 2] - v0z;
+
+    const hx = dy * e2z - dz * e2y;
+    const hy = dz * e2x - dx * e2z;
+    const hz = dx * e2y - dy * e2x;
+    const a = e1x * hx + e1y * hy + e1z * hz;
+    if (a > -EPS && a < EPS) continue;
+    const f = 1.0 / a;
+    const sx = ox - v0x, sy = oy - v0y, sz = oz - v0z;
+    const u = f * (sx * hx + sy * hy + sz * hz);
+    if (u < 0.0 || u > 1.0) continue;
+    const qx = sy * e1z - sz * e1y;
+    const qy = sz * e1x - sx * e1z;
+    const qz = sx * e1y - sy * e1x;
+    const v = f * (dx * qx + dy * qy + dz * qz);
+    if (v < 0.0 || u + v > 1.0) continue;
+    const t = f * (e2x * qx + e2y * qy + e2z * qz);
+    if (t > EPS && t < bestT) {
+      bestT = t;
+      bestPt = [ox + dx * t, oy + dy * t, oz + dz * t];
+    }
+  }
+  return bestPt ? { t: bestT, point: bestPt } : null;
+}
+
+function _classifyOuterHitRegion(pt, bounds, isRabbit) {
+  const mn = bounds.min || [-50, 0, -20];
+  const mx = bounds.max || [50, 40, 20];
+  const nx = (pt[0] - mn[0]) / Math.max(1e-3, mx[0] - mn[0]);
+  const ny = (pt[1] - mn[1]) / Math.max(1e-3, mx[1] - mn[1]);
+  if (nx > 0.58 && ny > (isRabbit ? 0.58 : 0.66)) return "ears";
+  if (nx < (isRabbit ? 0.14 : 0.24)) return "tail";
+  if (ny < 0.28) return "limbs_muscle";
+  return ORG.viewMode === "surface" ? "coat" : "body_frame";
+}
+
+function _pickOrganismAt(relX, relY, cssW, cssH) {
+  const active = _getActiveMeshAndMeta();
+  if (!active || !active.meshMean) return;
+  const mesh = active.meshMean;
+  const cam = _buildCamera(mesh, cssW / Math.max(1, cssH));
+  const invM = _mat4Invert(cam.mvp);
+  if (!invM) return;
+
+  const ndcX = (relX / Math.max(1, cssW)) * 2.0 - 1.0;
+  const ndcY = 1.0 - (relY / Math.max(1, cssH)) * 2.0;
+  const nearPt = _unprojectPoint(invM, ndcX, ndcY, -1.0);
+  const farPt = _unprojectPoint(invM, ndcX, ndcY, 1.0);
+  if (!nearPt || !farPt) return;
+
+  const vx = farPt[0] - nearPt[0], vy = farPt[1] - nearPt[1], vz = farPt[2] - nearPt[2];
+  const vlen = Math.hypot(vx, vy, vz) || 1.0;
+  const dir = [vx / vlen, vy / vlen, vz / vlen];
+
+  const viewMode = ORG.viewMode || "surface";
+  // 1. In X-Ray or Organs mode, test visible internal organs & skeleton first
+  if (viewMode !== "surface" && active.anatomy && active.anatomy.groups) {
+    let bestGroup = null;
+    let bestHit = null;
+    for (const g of active.anatomy.groups) {
+      if (g.category === "skeleton" && !ORG.showSkeleton) continue;
+      if (g.category === "organ" && !ORG.showOrgans) continue;
+      const hit = _rayIntersectsMesh(nearPt, dir, g.verts, g.tris);
+      if (hit && (!bestHit || hit.t < bestHit.t)) {
+        bestHit = hit;
+        bestGroup = g;
+      }
+    }
+    if (bestGroup && bestHit) {
+      selectOrganRegion(bestGroup.id, { source: "canvas-3d", hitPoint: bestHit.point });
+      return;
+    }
+  }
+
+  // 2. Test outer body mesh (Surface or X-Ray fallback)
+  if (viewMode !== "organs") {
+    const hit = _rayIntersectsMesh(nearPt, dir, mesh.positions, mesh.indices);
+    if (hit) {
+      const region = _classifyOuterHitRegion(hit.point, cam.bounds, active.speciesId === "rabbit");
+      selectOrganRegion(region, { source: "canvas-3d", hitPoint: hit.point });
+      return;
+    }
+  }
+
+  // 3. Clicked empty space -> clear selection
+  if (ORG.selectedRegion) clearOrganSelection();
 }

@@ -33,6 +33,7 @@ from ..design.views import (
     scale_overview,
 )
 from ..features.genome import MultiGenomeData
+from ..features.genome_index import GenomeIndexManager
 from ..features.genome_io import export_genome_text, import_genome_text
 
 STATIC = Path(__file__).parent / "static"
@@ -46,6 +47,8 @@ class Workspace:
         self.path = path
         self.designs_dir = designs_dir.resolve()
         self.lifespan_dir = (self.designs_dir.parent / "lifespan_runs").resolve()
+        self.genome_index_dir = (self.designs_dir.parent / "cache" / "genome_index").resolve()
+        self.genome_index = GenomeIndexManager(self.genome_index_dir)
         self.saved_revision = session.revision
         self._thread: threading.Thread | None = None
         self.jobs = JobManager(session)
@@ -289,6 +292,71 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if url.path == "/api/genome/ref/status":
+                    from .genome_index_api import genome_ref_status
+
+                    try:
+                        return self._json(
+                            genome_ref_status(ws.genome_index, query.get("species", "mouse"))
+                        )
+                    except ValueError as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/genome/ref/tree":
+                    from .genome_index_api import genome_ref_tree
+
+                    try:
+                        return self._json(
+                            genome_ref_tree(
+                                ws.genome_index,
+                                query.get("species", "mouse"),
+                                query.get("node_id", "root"),
+                            )
+                        )
+                    except ValueError as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/genome/ref/search":
+                    from .genome_index_api import genome_ref_search
+
+                    try:
+                        return self._json(
+                            genome_ref_search(
+                                ws.genome_index,
+                                query.get("species", "mouse"),
+                                query.get("q", ""),
+                                int(query.get("limit", "50")),
+                            )
+                        )
+                    except ValueError as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/genome/ref/organ_loci":
+                    from .genome_index_api import genome_ref_organ_loci
+
+                    try:
+                        return self._json(
+                            genome_ref_organ_loci(
+                                ws.genome_index,
+                                query.get("species", "mouse"),
+                                query.get("region", ""),
+                            )
+                        )
+                    except ValueError as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/genome/ref/slice":
+                    from .genome_index_api import genome_ref_slice
+
+                    try:
+                        return self._json(
+                            genome_ref_slice(
+                                ws.genome_index,
+                                query.get("species", "mouse"),
+                                query.get("contig", ""),
+                                int(query.get("start", "1")),
+                                int(query.get("end", "1000")),
+                                int(query.get("max_bp", "20000")),
+                            )
+                        )
+                    except (ValueError, KeyError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/genome":
                     return self._json(genome_view(ws.session))
                 if url.path == "/api/genome/export":
@@ -428,6 +496,20 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     ws.path = s.doc.save(ws.design_path(name))
                     ws.saved_revision = s.revision
                     return self._json({"ok": True, "file": ws.path.name, "state": ws.state()})
+                if url.path == "/api/genome/ref/load":
+                    from .genome_index_api import genome_ref_load
+
+                    try:
+                        return self._json(genome_ref_load(ws.genome_index, dict(body)))
+                    except (ValueError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/genome/ref/patch":
+                    from .genome_index_api import genome_ref_patch
+
+                    try:
+                        return self._json(genome_ref_patch(ws.genome_index, dict(body)))
+                    except (ValueError, KeyError, TypeError) as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/genome/load":
                     if body.get("demo"):
                         label = s.set_genome(
