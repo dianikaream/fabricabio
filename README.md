@@ -2,11 +2,9 @@
 
 whats up everyone this is fabricabio a biocad program i am designing with claude here is the checklist
 I want this software to be able to engineer organisms so that i can create customized organisms with different software
-please do not use this software to create pokemon or bioweapons that is not its intended use and i take no responsibility for what anyone might do
-with this software "I'm just a dev" :> The goal for this software is to design organism in the same fashion one would design objects in google sketch up
-or autodesk inventor and have a workable Genome come out of it so you can use it to make mythical beasts like a pegasus a dragon or a unicorn but please dont
-its primarily aimed at cancer research. I'm in the middle of milestone 1
-
+ The goal for this software is to design organism in the same fashion one would design objects in google sketch up
+or autodesk inventor and have a workable Genome come out of it. Its primarily aimed at cancer research
+DEMO: https://www.youtube.com/watch?v=2Qrtz5UPg4I
 ## Todo list
 
 Done items are checked and ~~crossed out~~. Open items stay unchecked; *partial* means some of the item exists, and the note says what is missing.
