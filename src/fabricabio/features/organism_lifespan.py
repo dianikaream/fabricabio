@@ -24,29 +24,51 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from ..engine.control import RunCancelled, RunControl
+from ..engine.control import RunControl
 from ..fidelity.signals import SignalKind, UncertaintySignal
 from .genome import GenomeData, MultiGenomeData
 from .organism import (
     DEFAULT_SEED,
-    ENVIRONMENTS as MOUSE_ENVIRONMENTS,
-    MAX_AGE_MONTHS as MOUSE_MAX_AGE_MONTHS,
-    MIN_AGE_MONTHS as MOUSE_MIN_AGE_MONTHS,
     MouseMorphologyGeometry,
     build_organism_signals,
     compute_mouse_morphology,
 )
+from .organism import MAX_AGE_MONTHS as MOUSE_MAX_AGE_MONTHS
+from .organism import MIN_AGE_MONTHS as MOUSE_MIN_AGE_MONTHS
 from .organism_anatomy import build_organism_anatomy
+from .organism_cat import (
+    CAT_DEFAULT_AGE_MONTHS,
+    CAT_MAX_AGE_MONTHS,
+    CAT_MIN_AGE_MONTHS,
+    CatMorphologyGeometry,
+    build_cat_organism_signals,
+    compute_cat_morphology,
+)
+from .organism_horse import (
+    HORSE_DEFAULT_AGE_MONTHS,
+    HORSE_MAX_AGE_MONTHS,
+    HORSE_MIN_AGE_MONTHS,
+    HorseMorphologyGeometry,
+    build_horse_organism_signals,
+    compute_horse_morphology,
+)
+from .organism_human import (
+    HUMAN_DEFAULT_AGE_MONTHS,
+    HUMAN_MAX_AGE_MONTHS,
+    HUMAN_MIN_AGE_MONTHS,
+    HumanMorphologyGeometry,
+    build_human_organism_signals,
+    compute_human_morphology,
+)
 from .organism_mesh import OrganismSurfaceMesh, build_organism_mesh
 from .organism_physiology import compute_organism_physiology
 from .organism_rabbit import (
-    RABBIT_ENVIRONMENTS,
     RABBIT_MAX_AGE_MONTHS,
     RABBIT_MIN_AGE_MONTHS,
     RabbitMorphologyGeometry,
@@ -147,6 +169,115 @@ _SPECIES_LIFESPAN_CFG: dict[str, dict[str, Any]] = {
         "ear_mid_day": 14.0,
         "brain_adult_g": 10.5,
         "brain_half_day": 14.0,
+    },
+    "cat": {
+        "default_sex": "male",
+        "default_env": "indoor_maintenance",
+        "birth_mass_g": {"male": 110.0, "female": 105.0},
+        "birth_length_mm": 125.0,
+        "min_model_age_mo": CAT_MIN_AGE_MONTHS,
+        "max_model_age_mo": CAT_MAX_AGE_MONTHS,
+        "gompertz_a": 0.00010,
+        "gompertz_b": 0.036,
+        "makeham_c": 0.00025,
+        "sex_hazard_mult": {"male": 1.04, "female": 0.96},
+        "env_hazard_mult": {
+            "indoor_maintenance": 1.00,
+            "high_calorie_indoor": 1.38,
+            "active_outdoor": 0.92,
+        },
+        "locus_hazard_mult": {
+            ("MSTN", "-/-"): 0.98,
+        },
+        "milestones": [
+            ("birth", "Birth (kitten)", 0.0, "Neonatal kitten, eyes closed, soft downy coat"),
+            ("eyes_open", "Eyes open", 10.0, "Eyelids open (~day 8-12) and ears unfold"),
+            ("weaning", "Weaning", 49.0, "Transition to solid carnivore diet (~7 weeks)"),
+            ("puberty", "Sexual maturity", 180.0, "Adolescent growth & agility (~6 mo)"),
+            ("young_adult", "Young adult", 730.0, "Peak athletic feline prime (~24 mo)"),
+            ("middle_aged", "Middle-aged adult", 2557.0, "Mature adult plateau (~84 mo / 7 yr)"),
+            ("senior", "Senior / geriatric", 5113.0, "Late-life sarcopenia & renal aging (~168 mo / 14 yr)"),
+        ],
+        "fur_mid_day": 1.0,
+        "fur_slope": 1.2,
+        "eye_mid_day": 10.0,
+        "eye_slope": 1.2,
+        "ear_mid_day": 14.0,
+        "brain_adult_g": 30.0,
+        "brain_half_day": 45.0,
+    },
+    "horse": {
+        "default_sex": "male",
+        "default_env": "pasture_forage",
+        "birth_mass_g": {"male": 50_000.0, "female": 47_000.0},
+        "birth_length_mm": 980.0,
+        "min_model_age_mo": HORSE_MIN_AGE_MONTHS,
+        "max_model_age_mo": HORSE_MAX_AGE_MONTHS,
+        "gompertz_a": 0.00006,
+        "gompertz_b": 0.022,
+        "makeham_c": 0.00018,
+        "sex_hazard_mult": {"male": 1.02, "female": 0.98},
+        "env_hazard_mult": {
+            "pasture_forage": 1.00,
+            "performance_grain": 0.94,
+            "high_starch_stall": 1.32,
+        },
+        "locus_hazard_mult": {
+            ("HMGA2", "p/p"): 0.78,  # Miniature horses show longer allometric longevity
+            ("HMGA2", "p/+"): 0.88,
+        },
+        "milestones": [
+            ("birth", "Birth (precocial foal)", 0.0, "Eyes open, standing & nursing within hours"),
+            ("weaning", "Weaning", 165.0, "Transition to pasture forage (~5.5 mo)"),
+            ("yearling", "Yearling", 365.0, "Rapid skeletal elongation (~85% adult withers)"),
+            ("puberty", "Sexual maturity", 548.0, "Adolescent musculoskeletal maturation (~18 mo)"),
+            ("young_adult", "Young adult", 1461.0, "Peak athletic equine prime (~48 mo / 4 yr)"),
+            ("middle_aged", "Middle-aged adult", 4383.0, "Prime adult conformation (~144 mo / 12 yr)"),
+            ("senior", "Senior / geriatric", 8035.0, "Geriatric sarcopenia & mild back sway (~264 mo / 22 yr)"),
+        ],
+        "fur_mid_day": -5.0,
+        "fur_slope": 2.0,
+        "eye_mid_day": -5.0,
+        "eye_slope": 2.0,
+        "ear_mid_day": -5.0,
+        "brain_adult_g": 620.0,
+        "brain_half_day": 90.0,
+    },
+    "human": {
+        "default_sex": "male",
+        "default_env": "balanced_active",
+        "birth_mass_g": {"male": 3450.0, "female": 3300.0},
+        "birth_length_mm": 500.0,
+        "min_model_age_mo": HUMAN_MIN_AGE_MONTHS,
+        "max_model_age_mo": HUMAN_MAX_AGE_MONTHS,
+        "gompertz_a": 0.000018,
+        "gompertz_b": 0.0085,
+        "makeham_c": 0.00005,
+        "sex_hazard_mult": {"male": 1.12, "female": 0.88},
+        "env_hazard_mult": {
+            "balanced_active": 1.00,
+            "sedentary_caloric_surplus": 1.42,
+            "endurance_athletic": 0.78,
+        },
+        "locus_hazard_mult": {
+            ("FBN1", "het"): 1.18,
+        },
+        "milestones": [
+            ("birth", "Birth (infant)", 0.0, "Newborn Homo sapiens (~50 cm, ~3.4 kg)"),
+            ("infancy", "Infancy", 365.0, "Rapid somatic & brain growth (~1 yr)"),
+            ("childhood", "Childhood", 2922.0, "Steady pre-pubertal somatic growth (~8 yr)"),
+            ("puberty", "Puberty / adolescence", 5113.0, "Adolescent stature & lean-mass spurt (~14 yr)"),
+            ("young_adult", "Young adult", 9131.0, "Peak bone density & VO2 prime (~25 yr)"),
+            ("middle_aged", "Middle age", 14610.0, "Mature adult reference (~40 yr)"),
+            ("senior", "Senior / geriatric", 25568.0, "Age-related sarcopenia & thoracic kyphosis (~70 yr)"),
+        ],
+        "fur_mid_day": -5.0,
+        "fur_slope": 2.0,
+        "eye_mid_day": -5.0,
+        "eye_slope": 2.0,
+        "ear_mid_day": -5.0,
+        "brain_adult_g": 1380.0,
+        "brain_half_day": 240.0,
     },
 }
 
@@ -481,13 +612,25 @@ def _build_time_grid_days(death_days: float, n_steps: int, species_id: str) -> n
 
 
 def _scale_geometry_for_age(
-    base_geom: MouseMorphologyGeometry | RabbitMorphologyGeometry,
+    base_geom: (
+        MouseMorphologyGeometry
+        | RabbitMorphologyGeometry
+        | CatMorphologyGeometry
+        | HorseMorphologyGeometry
+        | HumanMorphologyGeometry
+    ),
     mass_ratio: float,
     length_ratio: float,
     *,
     is_neonate: bool = False,
     extra_kyphosis: float = 0.0,
-) -> MouseMorphologyGeometry | RabbitMorphologyGeometry:
+) -> (
+    MouseMorphologyGeometry
+    | RabbitMorphologyGeometry
+    | CatMorphologyGeometry
+    | HorseMorphologyGeometry
+    | HumanMorphologyGeometry
+):
     """Smoothly scale a parametric geometry snapshot for neonatal (<0.5 mo) or ultra-aged (>max mo) frames."""
     lr = max(0.18, float(length_ratio))
     # Radial scale follows (mass / length)^0.5
@@ -513,6 +656,64 @@ def _scale_geometry_for_age(
 
     new_kyph = min(0.45, base_geom.kyphosis_index + extra_kyphosis)
     new_mass = max(0.5, base_geom.body_mass_g * mass_ratio)
+
+    if isinstance(base_geom, HumanMorphologyGeometry):
+        sp_h = np.asarray(base_geom.spine_points, dtype=np.float64).copy()
+        sp_h[:, 0] *= rr
+        sp_h[:, 1] *= lr
+        sp_h[:, 2] *= rr
+        return dataclasses.replace(
+            base_geom,
+            body_mass_g=new_mass,
+            stature_mm=base_geom.stature_mm * lr,
+            body_length_mm=base_geom.body_length_mm * lr,
+            torso_length_mm=base_geom.torso_length_mm * lr,
+            torso_radius_x_mm=base_geom.torso_radius_x_mm * rr,
+            torso_radius_y_mm=base_geom.torso_radius_y_mm * rr,
+            torso_radius_z_mm=base_geom.torso_radius_z_mm * rr,
+            shoulder_half_width_mm=base_geom.shoulder_half_width_mm * rr,
+            hip_half_width_mm=base_geom.hip_half_width_mm * rr,
+            head_length_mm=base_geom.head_length_mm * lr * head_boost,
+            head_radius_mm=base_geom.head_radius_mm * rr * head_boost,
+            forelimb_length_mm=base_geom.forelimb_length_mm * limb_scale,
+            hindlimb_length_mm=base_geom.hindlimb_length_mm * limb_scale,
+            limb_radius_mm=base_geom.limb_radius_mm * rr,
+            kyphosis_index=new_kyph,
+            spine_points=tuple((float(p[0]), float(p[1]), float(p[2])) for p in sp_h),
+        )
+
+    if isinstance(base_geom, (CatMorphologyGeometry, HorseMorphologyGeometry)):
+        tp_ch = np.asarray(base_geom.tail_points, dtype=np.float64).copy()
+        if tp_ch.shape[0] > 0:
+            tp_ch[:, 0] *= tail_scale
+            tp_ch[:, 1] *= rr
+            tp_ch[:, 2] *= rr
+        extra_fields: dict[str, Any] = {}
+        if isinstance(base_geom, HorseMorphologyGeometry):
+            extra_fields["withers_height_mm"] = base_geom.withers_height_mm * lr
+            extra_fields["neck_length_mm"] = base_geom.neck_length_mm * lr
+        return dataclasses.replace(
+            base_geom,
+            body_mass_g=new_mass,
+            body_length_mm=base_geom.body_length_mm * lr,
+            torso_length_mm=base_geom.torso_length_mm * lr,
+            torso_radius_y_mm=base_geom.torso_radius_y_mm * rr,
+            torso_radius_z_mm=base_geom.torso_radius_z_mm * rr,
+            head_length_mm=base_geom.head_length_mm * lr * head_boost,
+            head_radius_mm=base_geom.head_radius_mm * rr * head_boost,
+            snout_length_mm=base_geom.snout_length_mm * lr,
+            ear_length_mm=base_geom.ear_length_mm * lr,
+            ear_width_mm=base_geom.ear_width_mm * rr,
+            tail_length_mm=base_geom.tail_length_mm * tail_scale,
+            tail_radius_mm=base_geom.tail_radius_mm * rr,
+            forelimb_length_mm=base_geom.forelimb_length_mm * limb_scale,
+            hindlimb_length_mm=base_geom.hindlimb_length_mm * limb_scale,
+            limb_radius_mm=base_geom.limb_radius_mm * rr,
+            kyphosis_index=new_kyph,
+            spine_points=tuple((float(p[0]), float(p[1]), float(p[2])) for p in sp_scaled),
+            tail_points=tuple((float(p[0]), float(p[1]), float(p[2])) for p in tp_ch),
+            **extra_fields,
+        )
 
     if isinstance(base_geom, RabbitMorphologyGeometry):
         def _scale_ear(pts: tuple[tuple[float, float, float], ...]) -> tuple[tuple[float, float, float], ...]:
@@ -750,6 +951,39 @@ def simulate_organism_lifespan(
                 n_samples=n_mc,
                 seed=seed,
             )
+        if sp == "cat":
+            return compute_cat_morphology(
+                sex=sex_val,
+                age_months=clamped,
+                environment=env_val,
+                genotype=geno_in,
+                genome=genome,
+                upstream_cell_factor=upstream_cell_factor,
+                n_samples=n_mc,
+                seed=seed,
+            )
+        if sp == "horse":
+            return compute_horse_morphology(
+                sex=sex_val,
+                age_months=clamped,
+                environment=env_val,
+                genotype=geno_in,
+                genome=genome,
+                upstream_cell_factor=upstream_cell_factor,
+                n_samples=n_mc,
+                seed=seed,
+            )
+        if sp == "human":
+            return compute_human_morphology(
+                sex=sex_val,
+                age_months=clamped,
+                environment=env_val,
+                genotype=geno_in,
+                genome=genome,
+                upstream_cell_factor=upstream_cell_factor,
+                n_samples=n_mc,
+                seed=seed,
+            )
         return compute_mouse_morphology(
             sex=sex_val,
             age_months=clamped,
@@ -959,12 +1193,18 @@ def simulate_organism_lifespan(
     )
 
     # Uncertainty signals
-    ref_mid = _eval_morph(12.0 if sp == "mouse" else 48.0, max(25, n_mc_samples // 2))
-    base_signals = (
-        build_rabbit_organism_signals(ref_mid, source="scale/organism_lifespan")
-        if sp == "rabbit"
-        else build_organism_signals(ref_mid, source="scale/organism_lifespan")
-    )
+    mid_age_map = {"mouse": 12.0, "rabbit": 48.0, "cat": CAT_DEFAULT_AGE_MONTHS, "horse": HORSE_DEFAULT_AGE_MONTHS, "human": HUMAN_DEFAULT_AGE_MONTHS}
+    ref_mid = _eval_morph(mid_age_map.get(sp, 12.0), max(25, n_mc_samples // 2))
+    if sp == "rabbit":
+        base_signals = build_rabbit_organism_signals(ref_mid, source="scale/organism_lifespan")
+    elif sp == "cat":
+        base_signals = build_cat_organism_signals(ref_mid, source="scale/organism_lifespan")
+    elif sp == "horse":
+        base_signals = build_horse_organism_signals(ref_mid, source="scale/organism_lifespan")
+    elif sp == "human":
+        base_signals = build_human_organism_signals(ref_mid, source="scale/organism_lifespan")
+    else:
+        base_signals = build_organism_signals(ref_mid, source="scale/organism_lifespan")
     lifespan_sig = UncertaintySignal(
         kind=SignalKind.MODEL_SCOPE_CAVEAT,
         value=0.40,
@@ -980,7 +1220,7 @@ def simulate_organism_lifespan(
     )
     all_signals = tuple(s.to_dict() for s in (*base_signals, lifespan_sig))
 
-    sim_id = f"{sp}_{sex_val}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    sim_id = f"{sp}_{sex_val}_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     runtime_s = time.perf_counter() - t_start
 
     if progress_cb is not None:
@@ -988,7 +1228,7 @@ def simulate_organism_lifespan(
 
     return OrganismLifespanResult(
         id=sim_id,
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
         species_id=sp,
         species=anchor_05.species,
         strain=anchor_05.strain,
@@ -1124,6 +1364,33 @@ def build_lifespan_frame_anatomy(
         clamped = max(cfg["min_model_age_mo"], min(cfg["max_model_age_mo"], a))
         if sp == "rabbit":
             return compute_rabbit_morphology(
+                sex=result.sex,
+                age_months=clamped,
+                environment=result.environment,
+                genotype=geno,
+                n_samples=20,
+                seed=result.seed,
+            )
+        if sp == "cat":
+            return compute_cat_morphology(
+                sex=result.sex,
+                age_months=clamped,
+                environment=result.environment,
+                genotype=geno,
+                n_samples=20,
+                seed=result.seed,
+            )
+        if sp == "horse":
+            return compute_horse_morphology(
+                sex=result.sex,
+                age_months=clamped,
+                environment=result.environment,
+                genotype=geno,
+                n_samples=20,
+                seed=result.seed,
+            )
+        if sp == "human":
+            return compute_human_morphology(
                 sex=result.sex,
                 age_months=clamped,
                 environment=result.environment,

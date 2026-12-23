@@ -22,6 +22,9 @@ import numpy as np
 
 from ..fidelity.signals import SignalKind, UncertaintySignal
 from .organism import MouseMorphologyGeometry
+from .organism_cat import CatMorphologyGeometry
+from .organism_horse import HorseMorphologyGeometry
+from .organism_human import HumanMorphologyGeometry
 from .organism_rabbit import RabbitMorphologyGeometry
 
 PHYSIOLOGY_SCOPE_CAVEAT = (
@@ -88,6 +91,84 @@ _SPECIES_PHYS_CFG: dict[str, dict[str, float]] = {
         "moment_arm_to_femur": 0.15,
         "ref_lifespan_mo": 96.0,
         "bone_sf_scale": 4.2,
+    },
+    "cat": {
+        "ref_mass_g": 4500.0,
+        "ref_hr_bpm": 165.0,  # Adult Felis catus resting HR (~140-190 bpm)
+        "ref_rr_bpm": 27.0,  # Adult cat resting RR (~22-32 breaths/min)
+        "blood_ml_per_kg": 55.0,  # ~50-60 mL/kg feline blood volume
+        "sv_ml_per_g_heart": 0.25,  # ~5 mL stroke volume at ~20 g heart
+        "vent_equiv": 28.0,
+        "meeh_k": 10.0,
+        "brain_adult_g": 30.0,
+        "brain_half_day": 45.0,
+        "gi_share_of_other_visc": 0.42,  # Compact obligate-carnivore GI tract
+        "extensor_muscle_frac": 0.140,
+        "femur_frac": 0.36,
+        "tibia_frac": 0.38,
+        "hindfoot_frac": 0.26,
+        "fascicle_to_femur": 0.32,
+        "ema": 0.21,
+        "moment_arm_to_femur": 0.16,
+        "leap_power_mult": 1.60,  # Explosive feline fast-twitch vertical leap (~130-180 cm)
+        "ref_lifespan_mo": 180.0,
+        "bone_sf_scale": 4.6,
+        "ref_fur_mm": 22.0,
+        "base_insul": 0.68,
+        "hr_bounds": (110.0, 240.0),
+        "rr_bounds": (16.0, 55.0),
+    },
+    "horse": {
+        "ref_mass_g": 500_000.0,
+        "ref_hr_bpm": 38.0,  # Adult Equus caballus resting HR (~32-44 bpm)
+        "ref_rr_bpm": 13.0,  # Adult horse resting RR (~10-16 breaths/min)
+        "blood_ml_per_kg": 76.0,  # ~36-42 L equine blood volume (~76 mL/kg)
+        "sv_ml_per_g_heart": 0.29,  # ~850-1000 mL stroke volume at ~3.2 kg equine heart
+        "vent_equiv": 26.0,
+        "meeh_k": 9.8,
+        "brain_adult_g": 620.0,
+        "brain_half_day": 90.0,
+        "gi_share_of_other_visc": 0.70,  # Massive hindgut cecum & large colon
+        "extensor_muscle_frac": 0.132,
+        "femur_frac": 0.34,
+        "tibia_frac": 0.34,
+        "hindfoot_frac": 0.32,
+        "fascicle_to_femur": 0.36,
+        "ema": 0.26,
+        "moment_arm_to_femur": 0.17,
+        "leap_power_mult": 0.85,
+        "ref_lifespan_mo": 300.0,
+        "bone_sf_scale": 4.8,
+        "ref_fur_mm": 14.0,
+        "base_insul": 0.56,
+        "hr_bounds": (24.0, 75.0),
+        "rr_bounds": (7.0, 32.0),
+    },
+    "human": {
+        "ref_mass_g": 72_000.0,
+        "ref_hr_bpm": 70.0,  # Adult Homo sapiens resting HR (~65-75 bpm)
+        "ref_rr_bpm": 14.5,  # Adult human resting RR (~12-16 breaths/min)
+        "blood_ml_per_kg": 70.0,  # ~5.0 L blood volume
+        "sv_ml_per_g_heart": 0.195,  # ~70 mL stroke volume at ~360 g heart
+        "vent_equiv": 29.0,  # ~7.0 L/min minute ventilation, ~500 mL tidal volume
+        "meeh_k": 10.6,
+        "brain_adult_g": 1380.0,
+        "brain_half_day": 240.0,
+        "gi_share_of_other_visc": 0.48,
+        "extensor_muscle_frac": 0.155,
+        "femur_frac": 0.46,
+        "tibia_frac": 0.42,
+        "hindfoot_frac": 0.12,
+        "fascicle_to_femur": 0.22,
+        "ema": 0.38,
+        "moment_arm_to_femur": 0.16,
+        "leap_power_mult": 0.42,  # Adult standing vertical jump ~35-55 cm
+        "ref_lifespan_mo": 960.0,
+        "bone_sf_scale": 4.4,
+        "ref_fur_mm": 14.0,
+        "base_insul": 0.14,  # Sparse cutaneous body hair
+        "hr_bounds": (45.0, 125.0),
+        "rr_bounds": (9.0, 34.0),
     },
 }
 
@@ -341,7 +422,13 @@ def _spine_arc_length_mm(spine_points: tuple[tuple[float, float, float], ...]) -
 
 
 def compute_organism_physiology(
-    geom: MouseMorphologyGeometry | RabbitMorphologyGeometry,
+    geom: (
+        MouseMorphologyGeometry
+        | RabbitMorphologyGeometry
+        | CatMorphologyGeometry
+        | HorseMorphologyGeometry
+        | HumanMorphologyGeometry
+    ),
     *,
     species_id: str | None = None,
     age_months: float = 12.0,
@@ -356,11 +443,18 @@ def compute_organism_physiology(
     ear_development: float = 1.0,
 ) -> OrganismPhysiology:
     """Compute compartmental physiology, organ masses/volumes, and rigid-body biomechanics."""
-    sp = (
-        str(species_id or ("rabbit" if isinstance(geom, RabbitMorphologyGeometry) else "mouse"))
-        .strip()
-        .lower()
-    )
+    if species_id:
+        sp = str(species_id).strip().lower()
+    elif isinstance(geom, RabbitMorphologyGeometry):
+        sp = "rabbit"
+    elif isinstance(geom, CatMorphologyGeometry):
+        sp = "cat"
+    elif isinstance(geom, HorseMorphologyGeometry):
+        sp = "horse"
+    elif isinstance(geom, HumanMorphologyGeometry):
+        sp = "human"
+    else:
+        sp = "mouse"
     if sp not in _SPECIES_PHYS_CFG:
         raise ValueError(f"Unsupported species_id {sp!r}; choose from {tuple(_SPECIES_PHYS_CFG)}")
 
@@ -376,11 +470,16 @@ def compute_organism_physiology(
         else 0.10
     )
 
-    is_mstn_lof = (sp == "mouse" and geno.get("Mstn") == "hom_lof") or (
-        sp == "rabbit" and geno.get("MSTN") == "hom_lof"
+    is_mstn_lof = (
+        (sp == "mouse" and geno.get("Mstn") == "hom_lof")
+        or (sp == "rabbit" and geno.get("MSTN") == "hom_lof")
+        or (sp in ("cat", "human") and geno.get("MSTN") == "-/-")
+        or (sp == "horse" and geno.get("MSTN") == "C/C")
     )
-    is_mstn_het = (sp == "mouse" and geno.get("Mstn") == "het") or (
-        sp == "rabbit" and geno.get("MSTN") == "het"
+    is_mstn_het = (
+        (sp == "mouse" and geno.get("Mstn") == "het")
+        or (sp == "rabbit" and geno.get("MSTN") == "het")
+        or (sp in ("cat", "human") and geno.get("MSTN") == "+/-")
     )
 
     if compartments is None:
@@ -420,7 +519,11 @@ def compute_organism_physiology(
             fraction_body_mass=mg / mass_g,
         )
 
-    gi_label = "GI Tract & Cecum" if sp == "rabbit" else "GI Tract"
+    gi_label = (
+        "GI Tract & Cecum"
+        if sp == "rabbit"
+        else ("GI Tract & Large Colon" if sp == "horse" else "GI Tract")
+    )
     organs = (
         _mk_org("brain", "Brain", "organ", brain_g, 0.06),
         _mk_org("heart", "Heart", "organ", heart_g, 0.09),
@@ -442,7 +545,7 @@ def compute_organism_physiology(
     )
     hr_bpm = cfg["ref_hr_bpm"] * ((mass_g / cfg["ref_mass_g"]) ** -0.25) * neo_hr * aged_hr * env_hr
     # Clamp within physiological mammalian envelope for neonates/dwarfs
-    hr_min, hr_max = (280.0, 780.0) if sp == "mouse" else (120.0, 340.0)
+    hr_min, hr_max = cfg.get("hr_bounds", (280.0, 780.0) if sp == "mouse" else (120.0, 340.0))
     hr_bpm = max(hr_min, min(hr_max, hr_bpm))
 
     sv_ml = max(
@@ -458,7 +561,7 @@ def compute_organism_physiology(
     neo_rr = 0.85 + 0.15 * _sigmoid((age_days - 8.0) * 0.28)
     aged_rr = 1.0 - 0.06 * max(0.0, (rel_age - 0.65) / 0.35)
     rr_bpm = cfg["ref_rr_bpm"] * ((mass_g / cfg["ref_mass_g"]) ** -0.26) * neo_rr * aged_rr
-    rr_min, rr_max = (80.0, 260.0) if sp == "mouse" else (22.0, 95.0)
+    rr_min, rr_max = cfg.get("rr_bounds", (80.0, 260.0) if sp == "mouse" else (22.0, 95.0))
     rr_bpm = max(rr_min, min(rr_max, rr_bpm))
 
     ve_ml_min = o2_ml_min * cfg["vent_equiv"]
@@ -486,10 +589,13 @@ def compute_organism_physiology(
     fur_cov = max(0.0, min(1.0, float(fur_coverage)))
     fur_len = max(0.0, float(geom.fur_length_mm))
     fur_style = getattr(geom, "fur_style", "normal")
-    style_mult = 1.15 if fur_style == "angora" else (0.78 if fur_style == "rex" else 1.0)
-    # Reference coat insulation ~0.55 for normal adult mouse (~8mm), ~0.72 for normal rabbit (~28mm)
-    ref_fur = 8.0 if sp == "mouse" else 28.0
-    base_insul = 0.55 if sp == "mouse" else 0.72
+    style_mult = (
+        1.18
+        if fur_style in ("angora", "longhair")
+        else (0.12 if fur_style == "hairless" else (0.78 if fur_style == "rex" else 1.0))
+    )
+    ref_fur = float(cfg.get("ref_fur_mm", 8.0 if sp == "mouse" else 28.0))
+    base_insul = float(cfg.get("base_insul", 0.55 if sp == "mouse" else 0.72))
     coat_insul = 0.06 + base_insul * fur_cov * ((fur_len / max(ref_fur, 1.0)) ** 0.55) * style_mult
 
     ear_dev = max(0.20, min(1.0, float(ear_development)))
@@ -534,7 +640,10 @@ def compute_organism_physiology(
     stroke_m = (0.62 * hind_mm + 0.28 * geom.torso_length_mm) / 1000.0
     avg_grf_n = peak_grf_n * 0.58
     net_force_n = max(0.0, avg_grf_n - body_weight_n)
-    transfer_eff = 0.82 * neo_motor
+    actn3_mult = (
+        1.10 if (sp == "human" and geno.get("ACTN3") == "R/R") else (0.90 if (sp == "human" and geno.get("ACTN3") == "X/X") else 1.0)
+    )
+    transfer_eff = 0.82 * neo_motor * float(cfg.get("leap_power_mult", 1.0)) * actn3_mult
     jump_h_m = (net_force_n * stroke_m * transfer_eff) / max(body_weight_n, 1e-6)
     jump_h_cm = max(0.0, jump_h_m * 100.0)
     takeoff_v_ms = math.sqrt(2.0 * GRAVITY_M_S2 * max(0.0, jump_h_m))

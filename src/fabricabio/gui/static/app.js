@@ -1213,8 +1213,16 @@ async function initMouseOrganism() {
   }
 }
 
+const ORG_VALID_SPECIES = ["mouse", "rabbit", "cat", "horse", "human"];
+function _normOrgSpecies(sp) {
+  return ORG_VALID_SPECIES.includes(sp) ? sp : "mouse";
+}
+function _orgUsesKg(sp) {
+  return sp !== "mouse";
+}
+
 async function loadOrganismSpecies(species) {
-  const sp = species === "rabbit" ? "rabbit" : "mouse";
+  const sp = _normOrgSpecies(species);
   ORG.species = sp;
   const meta = await api("/api/organism/meta?species=" + encodeURIComponent(sp));
   ORG.meta = meta;
@@ -1223,17 +1231,19 @@ async function loadOrganismSpecies(species) {
   if (titleEl) {
     titleEl.innerHTML = "<i>" + esc(meta.species) + "</i> (" + esc(meta.strain) + ")";
   }
-  $("orgMetaInfo").textContent = "· " + meta.loci.length + (sp === "rabbit" ? " rabbit loci/traits" : " MGI loci") + " · HD 3D Mesh";
+  const lociUnit = sp === "mouse" ? " MGI loci" : (" " + sp + " loci");
+  $("orgMetaInfo").textContent = "· " + meta.loci.length + lociUnit + " · HD 3D Mesh";
   $("orgScopeBanner").innerHTML = "<b>Model scope &amp; provenance:</b> " + esc(meta.scope_caveat);
   const chartTitle = $("orgChartTitle");
   if (chartTitle) {
-    chartTitle.textContent = sp === "rabbit"
-      ? "Body Mass Growth & Aging Trajectory (0.5–120 mo, kg, shaded ±1σ band)"
-      : "Body Mass Growth & Aging Trajectory (0.5–30 mo, g, shaded ±1σ band)";
+    const rng = meta.age_range;
+    const u = _orgUsesKg(sp) ? "kg" : "g";
+    chartTitle.textContent = "Body Mass Growth & Aging Trajectory (" + rng.min + "–" + rng.max + " mo, " + u + ", shaded ±1σ band)";
   }
   const lociTitle = $("orgLociTitle");
   if (lociTitle) {
-    lociTitle.textContent = sp === "rabbit" ? "Rabbit Genetic Loci & Ear Carriage" : "MGI / JAX Trait Loci";
+    const ltMap = { mouse: "MGI / JAX Trait Loci", rabbit: "Rabbit Genetic Loci & Ear Carriage", cat: "Feline Genetic Loci (Felis catus)", horse: "Equine Genetic Loci (Equus caballus)", human: "Human Genetic Loci (Homo sapiens)" };
+    lociTitle.textContent = ltMap[sp] || "Genetic Trait Loci";
   }
 
   const sexSel = $("orgSex");
@@ -1362,13 +1372,14 @@ async function runOrganism() {
 }
 
 function renderOrganismResult(res) {
-  const isRabbit = (res.species_id || ORG.species) === "rabbit";
+  const sp = _normOrgSpecies(res.species_id || ORG.species);
+  const isKg = _orgUsesKg(sp);
   const stageLbl = res.life_stage.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   $("orgStageChip").textContent = stageLbl + " · " + res.age_months.toFixed(1) + " mo";
   $("orgCoatText").textContent = res.coat_phenotype;
 
   const m = res.measurements;
-  const rows = isRabbit
+  const rows = sp === "rabbit"
     ? [
         ["Body Mass", (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg", "90% CI: " + (m.body_mass_g.p05 / 1000).toFixed(2) + "–" + (m.body_mass_g.p95 / 1000).toFixed(2) + " kg"],
         ["Body Length", m.body_length_mm.mean.toFixed(1) + " ± " + m.body_length_mm.std.toFixed(1) + " mm", "Nose-to-rump · Hindlimb: " + m.hindlimb_length_mm.mean.toFixed(0) + " mm"],
@@ -1376,6 +1387,33 @@ function renderOrganismResult(res) {
         ["Trunk Girth", m.trunk_girth_mm.mean.toFixed(1) + " ± " + m.trunk_girth_mm.std.toFixed(1) + " mm", "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%"],
         ["Lean Mass", (m.lean_mass_g.mean / 1000).toFixed(2) + " ± " + (m.lean_mass_g.std / 1000).toFixed(2) + " kg", "Fat-free mass · Tail: " + m.tail_length_mm.mean.toFixed(0) + " mm"],
         ["Kyphosis / Fur", m.kyphosis_index.mean.toFixed(3) + " / " + m.fur_length_mm.mean.toFixed(1) + " mm", "Spine curvature / pelage"],
+      ]
+    : sp === "cat"
+    ? [
+        ["Body Mass", (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg", "90% CI: " + (m.body_mass_g.p05 / 1000).toFixed(2) + "–" + (m.body_mass_g.p95 / 1000).toFixed(2) + " kg"],
+        ["Body Length", m.body_length_mm.mean.toFixed(1) + " ± " + m.body_length_mm.std.toFixed(1) + " mm", "Hindlimb: " + m.hindlimb_length_mm.mean.toFixed(0) + " mm"],
+        ["Tail Length", m.tail_length_mm.mean.toFixed(1) + " ± " + m.tail_length_mm.std.toFixed(1) + " mm", "Ear: " + m.ear_length_mm.mean.toFixed(0) + " mm"],
+        ["Trunk Girth", m.trunk_girth_mm.mean.toFixed(1) + " ± " + m.trunk_girth_mm.std.toFixed(1) + " mm", "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%"],
+        ["Lean Mass", (m.lean_mass_g.mean / 1000).toFixed(2) + " ± " + (m.lean_mass_g.std / 1000).toFixed(2) + " kg", "Fat-free mass"],
+        ["Kyphosis / Coat", m.kyphosis_index.mean.toFixed(3) + " / " + m.fur_length_mm.mean.toFixed(1) + " mm", "Spine curvature / fur length"],
+      ]
+    : sp === "horse"
+    ? [
+        ["Body Mass", (m.body_mass_g.mean / 1000).toFixed(1) + " ± " + (m.body_mass_g.std / 1000).toFixed(1) + " kg", "90% CI: " + (m.body_mass_g.p05 / 1000).toFixed(0) + "–" + (m.body_mass_g.p95 / 1000).toFixed(0) + " kg"],
+        ["Withers Height", (m.withers_height_mm.mean / 10).toFixed(1) + " ± " + (m.withers_height_mm.std / 10).toFixed(1) + " cm", "Body len: " + (m.body_length_mm.mean / 10).toFixed(0) + " cm"],
+        ["Heart Girth", (m.trunk_girth_mm.mean / 10).toFixed(1) + " ± " + (m.trunk_girth_mm.std / 10).toFixed(1) + " cm", "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%"],
+        ["Lean Mass", (m.lean_mass_g.mean / 1000).toFixed(1) + " ± " + (m.lean_mass_g.std / 1000).toFixed(1) + " kg", "Hindlimb: " + (m.hindlimb_length_mm.mean / 10).toFixed(0) + " cm"],
+        ["Gait Phenotype", res.gait_phenotype || "Standard", "DMRT3 gait locus"],
+        ["Kyphosis / Tail", m.kyphosis_index.mean.toFixed(3) + " / " + (m.tail_length_mm.mean / 10).toFixed(0) + " cm", "Back profile / tail length"],
+      ]
+    : sp === "human"
+    ? [
+        ["Body Mass", (m.body_mass_g.mean / 1000).toFixed(1) + " ± " + (m.body_mass_g.std / 1000).toFixed(1) + " kg", "90% CI: " + (m.body_mass_g.p05 / 1000).toFixed(1) + "–" + (m.body_mass_g.p95 / 1000).toFixed(1) + " kg"],
+        ["Stature", (m.body_length_mm.mean / 10).toFixed(1) + " ± " + (m.body_length_mm.std / 10).toFixed(1) + " cm", "Leg: " + (m.hindlimb_length_mm.mean / 10).toFixed(0) + " cm · Arm: " + (m.forelimb_length_mm.mean / 10).toFixed(0) + " cm"],
+        ["Chest Girth", (m.trunk_girth_mm.mean / 10).toFixed(1) + " ± " + (m.trunk_girth_mm.std / 10).toFixed(1) + " cm", "Adiposity: " + (m.adiposity_fraction.mean * 100).toFixed(0) + "%"],
+        ["Lean Mass", (m.lean_mass_g.mean / 1000).toFixed(1) + " ± " + (m.lean_mass_g.std / 1000).toFixed(1) + " kg", "Fat-free mass"],
+        ["Kyphosis Index", m.kyphosis_index.mean.toFixed(3), "Thoracic spine curvature"],
+        ["Ear / Hair", m.ear_length_mm.mean.toFixed(0) + " mm / " + m.fur_length_mm.mean.toFixed(0) + " mm", "Pinna / scalp shaft proxy"],
       ]
     : [
         ["Body Mass", m.body_mass_g.mean.toFixed(1) + " ± " + m.body_mass_g.std.toFixed(1) + " g", "90% CI: " + m.body_mass_g.p05.toFixed(1) + "–" + m.body_mass_g.p95.toFixed(1) + " g"],
@@ -1396,21 +1434,25 @@ function renderOrganismResult(res) {
     esc(s.kind.replace(/_/g, " ")) + ": " + Number(s.raw).toFixed(1) + " " + esc(s.units) + "</span>"
   ).join("");
 
-  drawGrowthChart(res.growth_curve || [], res.age_months, m.body_mass_g.mean, isRabbit);
+  drawGrowthChart(res.growth_curve || [], res.age_months, m.body_mass_g.mean, sp);
   renderOrganismPhysiology(res.physiology || null);
   renderAnatomyLegend(res.anatomy || null);
   _syncOrgAnimLoop();
   drawOrganism3D();
 }
 
-function drawGrowthChart(curve, curAge, curMassG, isRabbit) {
+function drawGrowthChart(curve, curAge, curMassG, speciesId) {
   if (!curve.length) return;
+  const sp = _normOrgSpecies(speciesId || ORG.species);
+  const isKg = _orgUsesKg(sp);
   const W = 460, H = 145, pl = 42, pr = 12, pt = 10, pb = 22;
-  const maxAge = isRabbit ? 120.0 : 30.0;
-  const scaleMass = isRabbit ? 1 / 1000.0 : 1.0;
-  const unitLbl = isRabbit ? "kg" : "g";
+  const maxAgeMap = { mouse: 30.0, rabbit: 120.0, cat: 216.0, horse: 360.0, human: 1080.0 };
+  const maxAge = maxAgeMap[sp] || 30.0;
+  const scaleMass = isKg ? 1 / 1000.0 : 1.0;
+  const unitLbl = isKg ? "kg" : "g";
+  const minMaxMassMap = { mouse: 45, rabbit: 5.2, cat: 6.5, horse: 650, human: 110 };
   const maxMass = Math.max(
-    isRabbit ? 5.2 : 45,
+    minMaxMassMap[sp] || 45,
     ...curve.map((p) => (p.mass_mean_g + p.mass_std_g) * scaleMass * 1.12)
   );
   const xOf = (a) => pl + (Math.min(a, maxAge) / maxAge) * (W - pl - pr);
@@ -1427,10 +1469,11 @@ function drawGrowthChart(curve, curAge, curMassG, isRabbit) {
     const mv = (maxMass * i) / 3;
     const y = yOf(mv);
     svg += '<line x1="' + pl + '" y1="' + y.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + y.toFixed(1) + '" stroke="rgba(255,255,255,0.08)"/>';
-    const txt = isRabbit ? mv.toFixed(1) + unitLbl : Math.round(mv) + unitLbl;
+    const txt = isKg ? (mv >= 100 ? Math.round(mv) + unitLbl : mv.toFixed(1) + unitLbl) : Math.round(mv) + unitLbl;
     svg += '<text x="' + (pl - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" fill="#8b98a5" font-size="9">' + txt + "</text>";
   }
-  const xTicks = isRabbit ? [1, 8, 24, 48, 72, 96, 120] : [1, 6, 12, 18, 24, 30];
+  const xTicksMap = { mouse: [1, 6, 12, 18, 24, 30], rabbit: [1, 8, 24, 48, 72, 96, 120], cat: [1, 24, 60, 108, 156, 216], horse: [1, 48, 120, 192, 264, 360], human: [12, 180, 360, 540, 720, 900, 1080] };
+  const xTicks = xTicksMap[sp] || [1, 6, 12, 18, 24, 30];
   xTicks.forEach((a) => {
     const x = xOf(a);
     svg += '<text x="' + x.toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#8b98a5" font-size="9">' + a + "m</text>";
@@ -1529,7 +1572,7 @@ function enterLifespanPlayback(sim) {
     const kb = sim.file_size_bytes ? " (" + (sim.file_size_bytes / 1024).toFixed(1) + " KB)" : "";
     $("orgLifespanSavedInfo").textContent = "Archive: " + (sim.saved_path || sim.id + ".lifespan.json.gz") + kb +
       " · Median: " + sim.median_lifespan_months.toFixed(1) + " mo · Peak: " +
-      (sim.species_id === "rabbit" ? (sim.peak_mass_g / 1000).toFixed(2) + " kg" : sim.peak_mass_g.toFixed(1) + " g");
+      (_orgUsesKg(sim.species_id) ? (sim.peak_mass_g / 1000).toFixed(1) + " kg" : sim.peak_mass_g.toFixed(1) + " g");
   }
   renderLifespanFrame();
 }
@@ -1574,8 +1617,8 @@ function renderLifespanFrame() {
   if (!sim || !sim.frames || !sim.frames.length) return;
   const idx = Math.max(0, Math.min(sim.frames.length - 1, ORG.lifespanFrame));
   const fr = sim.frames[idx];
-  const isRabbit = sim.species_id === "rabbit";
-  const fmtM = (g) => isRabbit ? (g >= 1000 ? (g / 1000).toFixed(2) + " kg" : g.toFixed(0) + " g") : g.toFixed(2) + " g";
+  const isKg = _orgUsesKg(sim.species_id);
+  const fmtM = (g) => isKg ? (g >= 1000 ? (g / 1000).toFixed(1) + " kg" : g.toFixed(0) + " g") : g.toFixed(2) + " g";
 
   if ($("orgLifespanTime")) {
     $("orgLifespanTime").textContent =
@@ -1814,9 +1857,12 @@ function _getActiveMeshAndMeta() {
 
 function _buildCamera(mesh, aspect) {
   const b = mesh.bounds || { center: [0, 20, 0], radius: 50, min: [-50, 0, -20], max: [50, 40, 20] };
-  const cx = b.center[0], cy = b.center[1] * 0.92, cz = b.center[2];
   const rad = Math.max(12, b.radius || 50);
-  const dist = (rad * 2.55) / ORG.zoom;
+  const spanX = (b.max && b.min) ? (b.max[0] - b.min[0]) : rad * 1.6;
+  const spanY = (b.max && b.min) ? (b.max[1] - b.min[1]) : rad;
+  const isUpright = spanY > spanX * 1.25;
+  const cx = b.center[0], cy = isUpright ? b.center[1] * 1.03 : b.center[1] * 0.92, cz = b.center[2];
+  const dist = (rad * (isUpright ? 3.7 : 2.55)) / ORG.zoom;
   const pitch = ORG.pitch;
   const yaw = ORG.yaw + Math.PI * 0.5; // yaw=0 -> side profile looking from +Z
   const eye = [
@@ -2302,8 +2348,9 @@ function drawOrganism3D() {
   }
 
   // Scale bar (projected at target center)
-  const isRabbit = active.speciesId === "rabbit";
-  const sbMm = isRabbit ? (cam.rad < 60 ? 25 : 100) : (cam.rad < 25 ? 10 : 50);
+  const spId = active.speciesId;
+  const isKgSp = _orgUsesKg(spId);
+  const sbMm = (spId === "horse" || spId === "human") ? (cam.rad < 400 ? 200 : 500) : (isKgSp ? (cam.rad < 60 ? 25 : 100) : (cam.rad < 25 ? 10 : 50));
   const pA = _projectWorld(cam.mvp, cssW, cssH, cam.target);
   const pB = _projectWorld(cam.mvp, cssW, cssH, [cam.target[0] + sbMm, cam.target[1], cam.target[2]]);
   const sbPx = (pA && pB) ? Math.max(18, Math.min(180, Math.hypot(pB.sx - pA.sx, pB.sy - pA.sy))) : 60;
@@ -2372,7 +2419,8 @@ function drawOrganism3D() {
   // Top-left title & telemetry HUD
   ctx.fillStyle = "#e6eef5";
   ctx.font = "600 12px Inter, system-ui, sans-serif";
-  const spName = isRabbit ? "Oryctolagus cuniculus (Rabbit)" : "Mus musculus (C57BL/6J)";
+  const spNames = { mouse: "Mus musculus (C57BL/6J)", rabbit: "Oryctolagus cuniculus (Rabbit)", cat: "Felis catus (Cat)", horse: "Equus caballus (Horse)", human: "Homo sapiens (Human)" };
+  const spName = spNames[spId] || spId;
   const ageTxt = active.isPlayback
     ? "Day " + Math.round(active.ageDays) + " (" + active.ageMonths.toFixed(1) + " mo) · " + active.stageLabel
     : active.ageMonths.toFixed(1) + " mo";
@@ -2382,7 +2430,7 @@ function drawOrganism3D() {
   ctx.font = "11px JetBrains Mono, monospace";
   if (active.isPlayback) {
     const fr = active.frame;
-    const mStr = isRabbit && fr.body_mass_g >= 1000
+    const mStr = isKgSp && fr.body_mass_g >= 1000
       ? (fr.body_mass_g / 1000).toFixed(2) + " kg"
       : fr.body_mass_g.toFixed(1) + " g";
     ctx.fillText(
@@ -2392,9 +2440,18 @@ function drawOrganism3D() {
     );
   } else {
     const m = active.res.measurements;
-    const hudLine = isRabbit
+    const hudLine = spId === "rabbit"
       ? "Mass: " + (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg  |  L: " +
         m.body_length_mm.mean.toFixed(0) + " mm  |  Ears: " + m.ear_length_mm.mean.toFixed(0) + " mm (" + m.ear_lop_angle_deg.mean.toFixed(0) + "°)"
+      : spId === "cat"
+      ? "Mass: " + (m.body_mass_g.mean / 1000).toFixed(2) + " ± " + (m.body_mass_g.std / 1000).toFixed(2) + " kg  |  L: " +
+        m.body_length_mm.mean.toFixed(0) + " mm  |  Tail: " + m.tail_length_mm.mean.toFixed(0) + " mm"
+      : spId === "horse"
+      ? "Mass: " + (m.body_mass_g.mean / 1000).toFixed(0) + " ± " + (m.body_mass_g.std / 1000).toFixed(0) + " kg  |  Withers: " +
+        (m.withers_height_mm.mean / 10).toFixed(0) + " cm  |  L: " + (m.body_length_mm.mean / 10).toFixed(0) + " cm"
+      : spId === "human"
+      ? "Mass: " + (m.body_mass_g.mean / 1000).toFixed(1) + " ± " + (m.body_mass_g.std / 1000).toFixed(1) + " kg  |  Stature: " +
+        (m.body_length_mm.mean / 10).toFixed(1) + " cm"
       : "Mass: " + m.body_mass_g.mean.toFixed(1) + " ± " + m.body_mass_g.std.toFixed(1) + " g  |  L: " +
         m.body_length_mm.mean.toFixed(1) + " mm  |  Tail: " + m.tail_length_mm.mean.toFixed(1) + " mm";
     ctx.fillText(hudLine, 14, 38);
@@ -2524,7 +2581,7 @@ function initGenomeRefPanel() {
 }
 
 async function loadGenomeRefSpecies(species) {
-  const sp = species === "rabbit" ? "rabbit" : "mouse";
+  const sp = _normOrgSpecies(species);
   GREF.species = sp;
   GREF.childrenCache = {};
   GREF.nodeById = {};
@@ -2554,7 +2611,8 @@ async function loadGenomeRefSpecies(species) {
     for (const ch of GREF.childrenCache["root"]) GREF.nodeById[ch.id] = ch;
 
     const asmChip = $("orgRefAssemblyChip");
-    if (asmChip) asmChip.textContent = st.assembly || (sp === "rabbit" ? "mOryCun1.1" : "GRCm39");
+    const asmDefault = { mouse: "GRCm39", rabbit: "mOryCun1.1", cat: "F.catus_Fca126_mat1.0", horse: "EquCab3.0", human: "GRCh38" };
+    if (asmChip) asmChip.textContent = st.assembly || asmDefault[sp] || "GRCm39";
     const metaLine = $("orgRefMetaLine");
     if (metaLine) {
       metaLine.textContent =
@@ -3056,7 +3114,7 @@ function _pickOrganismAt(relX, relY, cssW, cssH) {
   if (viewMode !== "organs") {
     const hit = _rayIntersectsMesh(nearPt, dir, mesh.positions, mesh.indices);
     if (hit) {
-      const region = _classifyOuterHitRegion(hit.point, cam.bounds, active.speciesId === "rabbit");
+      const region = _classifyOuterHitRegion(hit.point, cam.bounds, active.speciesId);
       selectOrganRegion(region, { source: "canvas-3d", hitPoint: hit.point });
       return;
     }

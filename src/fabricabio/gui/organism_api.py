@@ -25,6 +25,54 @@ from ..features.organism import (
     compute_mouse_morphology,
 )
 from ..features.organism_anatomy import build_organism_anatomy
+from ..features.organism_cat import (
+    CAT_DEFAULT_AGE_MONTHS,
+    CAT_DEFAULT_MC_SAMPLES,
+    CAT_DEFAULT_SEED,
+    CAT_ENVIRONMENTS,
+    CAT_LIFE_STAGE_PRESETS,
+    CAT_LOCI,
+    CAT_MAX_AGE_MONTHS,
+    CAT_MIN_AGE_MONTHS,
+    CAT_SCOPE_CAVEAT,
+    CAT_SEXES,
+    CAT_SPECIES,
+    CAT_STRAIN,
+    build_cat_organism_signals,
+    compute_cat_morphology,
+)
+from ..features.organism_horse import (
+    HORSE_DEFAULT_AGE_MONTHS,
+    HORSE_DEFAULT_MC_SAMPLES,
+    HORSE_DEFAULT_SEED,
+    HORSE_ENVIRONMENTS,
+    HORSE_LIFE_STAGE_PRESETS,
+    HORSE_LOCI,
+    HORSE_MAX_AGE_MONTHS,
+    HORSE_MIN_AGE_MONTHS,
+    HORSE_SCOPE_CAVEAT,
+    HORSE_SEXES,
+    HORSE_SPECIES,
+    HORSE_STRAIN,
+    build_horse_organism_signals,
+    compute_horse_morphology,
+)
+from ..features.organism_human import (
+    HUMAN_DEFAULT_AGE_MONTHS,
+    HUMAN_DEFAULT_MC_SAMPLES,
+    HUMAN_DEFAULT_SEED,
+    HUMAN_ENVIRONMENTS,
+    HUMAN_LIFE_STAGE_PRESETS,
+    HUMAN_LOCI,
+    HUMAN_MAX_AGE_MONTHS,
+    HUMAN_MIN_AGE_MONTHS,
+    HUMAN_SCOPE_CAVEAT,
+    HUMAN_SEXES,
+    HUMAN_SPECIES,
+    HUMAN_STRAIN,
+    build_human_organism_signals,
+    compute_human_morphology,
+)
 from ..features.organism_lifespan import (
     build_lifespan_frame_anatomy,
     export_lifespan_frame_obj,
@@ -55,7 +103,7 @@ from ..features.organism_rabbit import (
     compute_rabbit_morphology,
 )
 
-SUPPORTED_SPECIES = ("mouse", "rabbit")
+SUPPORTED_SPECIES = ("mouse", "rabbit", "cat", "horse", "human")
 
 
 def organism_meta(species: str = "mouse") -> dict[str, Any]:
@@ -67,7 +115,62 @@ def organism_meta(species: str = "mouse") -> dict[str, Any]:
     available = [
         {"id": "mouse", "label": "Mouse (Mus musculus, C57BL/6J)"},
         {"id": "rabbit", "label": "Rabbit (Oryctolagus cuniculus, NZW / European)"},
+        {"id": "cat", "label": "Cat (Felis catus, Domestic Shorthair)"},
+        {"id": "horse", "label": "Horse (Equus caballus, Thoroughbred / Warmblood)"},
+        {"id": "human", "label": "Human (Homo sapiens, Anatomical Reference)"},
     ]
+
+    if sp in ("cat", "horse", "human"):
+        cfg_map = {
+            "cat": (
+                CAT_SPECIES, CAT_STRAIN, CAT_SEXES, "male", "indoor_maintenance",
+                CAT_MIN_AGE_MONTHS, CAT_MAX_AGE_MONTHS, CAT_DEFAULT_AGE_MONTHS,
+                CAT_LIFE_STAGE_PRESETS, CAT_ENVIRONMENTS, CAT_LOCI, CAT_SCOPE_CAVEAT,
+            ),
+            "horse": (
+                HORSE_SPECIES, HORSE_STRAIN, HORSE_SEXES, "male", "pasture_forage",
+                HORSE_MIN_AGE_MONTHS, HORSE_MAX_AGE_MONTHS, HORSE_DEFAULT_AGE_MONTHS,
+                HORSE_LIFE_STAGE_PRESETS, HORSE_ENVIRONMENTS, HORSE_LOCI, HORSE_SCOPE_CAVEAT,
+            ),
+            "human": (
+                HUMAN_SPECIES, HUMAN_STRAIN, HUMAN_SEXES, "male", "balanced_active",
+                HUMAN_MIN_AGE_MONTHS, HUMAN_MAX_AGE_MONTHS, HUMAN_DEFAULT_AGE_MONTHS,
+                HUMAN_LIFE_STAGE_PRESETS, HUMAN_ENVIRONMENTS, HUMAN_LOCI, HUMAN_SCOPE_CAVEAT,
+            ),
+        }
+        (
+            sp_name, strain, sexes, def_sex, def_env,
+            min_a, max_a, def_a, stages, envs, loci, caveat,
+        ) = cfg_map[sp]
+        return {
+            "species_id": sp,
+            "available_species": available,
+            "species": sp_name,
+            "strain": strain,
+            "sexes": list(sexes),
+            "default_sex": def_sex,
+            "default_environment": def_env,
+            "age_range": {"min": min_a, "max": max_a, "default": def_a, "units": "months"},
+            "life_stages": list(stages),
+            "environments": [
+                {"id": env_id, "label": cfg["label"], "description": cfg["description"]}
+                for env_id, cfg in envs.items()
+            ],
+            "loci": [
+                {
+                    "symbol": spec.symbol,
+                    "name": spec.name,
+                    "alleles": list(spec.alleles),
+                    "default": spec.default_allele,
+                    "phenotype": spec.phenotype_summary,
+                    "citation": spec.citation,
+                    "category": spec.category,
+                    "notes": spec.notes,
+                }
+                for spec in loci.values()
+            ],
+            "scope_caveat": caveat,
+        }
 
     if sp == "rabbit":
         return {
@@ -165,6 +268,72 @@ def run_organism_query(
     use_session_genome = bool(params.get("use_session_genome", False))
     include_mesh = bool(params.get("include_mesh", True))
     mesh_detail = str(params.get("mesh_detail", "high"))
+
+    if sp in ("cat", "horse", "human"):
+        if sp == "cat":
+            sex = str(params.get("sex", "male"))
+            age_months = float(params.get("age_months", CAT_DEFAULT_AGE_MONTHS))
+            environment = str(params.get("environment", "indoor_maintenance"))
+            n_samples = int(params.get("n_samples", CAT_DEFAULT_MC_SAMPLES))
+            seed = int(params.get("seed", CAT_DEFAULT_SEED))
+            data = compute_cat_morphology(
+                sex=sex, age_months=age_months, environment=environment,
+                genotype=genotype, genome=genome if use_session_genome else None,
+                n_samples=n_samples, seed=seed,
+            )
+            signals = build_cat_organism_signals(data, source="scale/organism")
+        elif sp == "horse":
+            sex = str(params.get("sex", "male"))
+            age_months = float(params.get("age_months", HORSE_DEFAULT_AGE_MONTHS))
+            environment = str(params.get("environment", "pasture_forage"))
+            n_samples = int(params.get("n_samples", HORSE_DEFAULT_MC_SAMPLES))
+            seed = int(params.get("seed", HORSE_DEFAULT_SEED))
+            data = compute_horse_morphology(
+                sex=sex, age_months=age_months, environment=environment,
+                genotype=genotype, genome=genome if use_session_genome else None,
+                n_samples=n_samples, seed=seed,
+            )
+            signals = build_horse_organism_signals(data, source="scale/organism")
+        else:
+            sex = str(params.get("sex", "male"))
+            age_months = float(params.get("age_months", HUMAN_DEFAULT_AGE_MONTHS))
+            environment = str(params.get("environment", "balanced_active"))
+            n_samples = int(params.get("n_samples", HUMAN_DEFAULT_MC_SAMPLES))
+            seed = int(params.get("seed", HUMAN_DEFAULT_SEED))
+            data = compute_human_morphology(
+                sex=sex, age_months=age_months, environment=environment,
+                genotype=genotype, genome=genome if use_session_genome else None,
+                n_samples=n_samples, seed=seed,
+            )
+            signals = build_human_organism_signals(data, source="scale/organism")
+
+        payload = data.to_dict()
+        mesh_mean_obj = (
+            build_organism_mesh(data.geometry_mean, detail=mesh_detail) if include_mesh else None
+        )
+        phys = compute_organism_physiology(
+            data.geometry_mean,
+            species_id=sp,
+            age_months=data.age_months,
+            sex=data.sex,
+            environment=data.environment,
+            genotype=data.genotype_dict(),
+            adiposity_fraction=data.adiposity_fraction.mean,
+            body_mass_std_g=data.body_mass_g.std,
+            mesh_surface_area_mm2=(
+                mesh_mean_obj.surface_area_mm2() if mesh_mean_obj is not None else None
+            ),
+        )
+        phys_signals = build_physiology_signals(phys, source="scale/organism/physiology")
+        all_signals = [*signals, *phys_signals]
+        payload["uncertainty_signals"] = [s.to_dict() for s in all_signals]
+        payload["physiology"] = phys.to_dict()
+        if include_mesh and mesh_mean_obj is not None:
+            payload["mesh_mean"] = mesh_mean_obj.to_dict()
+            payload["mesh_plus_1sigma"] = build_organism_mesh(data.geometry_plus_1sigma, detail="medium").to_dict()
+            anat = build_organism_anatomy(data.geometry_mean, phys, detail=mesh_detail)
+            payload["anatomy"] = anat.to_dict()
+        return payload
 
     if sp == "rabbit":
         sex = str(params.get("sex", "female"))

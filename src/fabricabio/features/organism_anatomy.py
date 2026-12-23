@@ -15,6 +15,9 @@ from typing import Any
 import numpy as np
 
 from .organism import MouseMorphologyGeometry
+from .organism_cat import CatMorphologyGeometry
+from .organism_horse import HorseMorphologyGeometry
+from .organism_human import HumanMorphologyGeometry
 from .organism_mesh import _catmull_rom_chain, _compute_frames
 from .organism_physiology import OrganismPhysiology, compute_organism_physiology
 from .organism_rabbit import RabbitMorphologyGeometry
@@ -260,26 +263,31 @@ class _PartBuilder:
 
 
 def _body_envelope(
-    geom: MouseMorphologyGeometry | RabbitMorphologyGeometry,
+    geom: (
+        MouseMorphologyGeometry
+        | RabbitMorphologyGeometry
+        | CatMorphologyGeometry
+        | HorseMorphologyGeometry
+    ),
     n_st: int = 34,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Reproduce the Catmull-Rom body centerline & cross-sectional radii of organism_mesh.py."""
     is_rabbit = isinstance(geom, RabbitMorphologyGeometry)
+    is_cat = isinstance(geom, CatMorphologyGeometry)
+    is_horse = isinstance(geom, HorseMorphologyGeometry)
     sp = np.asarray(geom.spine_points, dtype=np.float64)
     if is_rabbit:
-        rump_back = sp[0] + np.array(
-            [-geom.torso_length_mm * 0.14, -geom.torso_radius_y_mm * 0.12, 0.0]
-        )
-        nose_tip = sp[-1] + np.array(
-            [geom.snout_length_mm * 0.30, -geom.head_radius_mm * 0.10, 0.0]
-        )
+        rump_back = sp[0] + np.array([-geom.torso_length_mm * 0.14, -geom.torso_radius_y_mm * 0.12, 0.0])
+        nose_tip = sp[-1] + np.array([geom.snout_length_mm * 0.30, -geom.head_radius_mm * 0.10, 0.0])
+    elif is_cat:
+        rump_back = sp[0] + np.array([-geom.torso_length_mm * 0.12, -geom.torso_radius_y_mm * 0.08, 0.0])
+        nose_tip = sp[-1] + np.array([geom.snout_length_mm * 0.34, -geom.head_radius_mm * 0.12, 0.0])
+    elif is_horse:
+        rump_back = sp[0] + np.array([-geom.torso_length_mm * 0.14, -geom.torso_radius_y_mm * 0.08, 0.0])
+        nose_tip = sp[-1] + np.array([geom.snout_length_mm * 0.14, -geom.head_radius_mm * 0.18, 0.0])
     else:
-        rump_back = sp[0] + np.array(
-            [-geom.torso_length_mm * 0.12, -geom.torso_radius_y_mm * 0.18, 0.0]
-        )
-        nose_tip = sp[-1] + np.array(
-            [geom.snout_length_mm * 0.25, -geom.head_radius_mm * 0.16, 0.0]
-        )
+        rump_back = sp[0] + np.array([-geom.torso_length_mm * 0.12, -geom.torso_radius_y_mm * 0.18, 0.0])
+        nose_tip = sp[-1] + np.array([geom.snout_length_mm * 0.25, -geom.head_radius_mm * 0.16, 0.0])
     ctrl = np.vstack([rump_back[None, :], sp, nose_tip[None, :]])
     centers = _catmull_rom_chain(ctrl, n_st)
     s_arr = np.linspace(0.0, 1.0, n_st)
@@ -319,6 +327,63 @@ def _body_envelope(
                 ry[i] = geom.head_radius_mm * 0.84 * taper
                 rz[i] = geom.head_radius_mm * 0.80 * taper
                 y_off[i] = -geom.head_radius_mm * 0.10 * u
+        elif is_cat:
+            if s < 0.14:
+                u = s / 0.14
+                p = math.sin(u * math.pi * 0.5) ** 0.65
+                ry[i] = geom.torso_radius_y_mm * (0.30 + 0.66 * p)
+                rz[i] = geom.torso_radius_z_mm * (0.30 + 0.68 * p)
+            elif s < 0.54:
+                u = (s - 0.14) / 0.40
+                waist = 0.92 + 0.14 * math.sin(u * math.pi)
+                ry[i] = geom.torso_radius_y_mm * waist
+                rz[i] = geom.torso_radius_z_mm * (0.94 + 0.12 * math.sin(u * math.pi))
+            elif s < 0.72:
+                u = (s - 0.54) / 0.18
+                t = 0.5 - 0.5 * math.cos(u * math.pi)
+                neck_ry = max(geom.head_radius_mm * 0.66, geom.torso_radius_y_mm * 0.52)
+                neck_rz = max(geom.head_radius_mm * 0.62, geom.torso_radius_z_mm * 0.52)
+                ry[i] = geom.torso_radius_y_mm * 0.92 * (1.0 - t) + neck_ry * t
+                rz[i] = geom.torso_radius_z_mm * 0.92 * (1.0 - t) + neck_rz * t
+            elif s < 0.88:
+                u = (s - 0.72) / 0.16
+                dome = math.sin(u * math.pi)
+                ry[i] = geom.head_radius_mm * (0.76 + 0.28 * dome)
+                rz[i] = geom.head_radius_mm * (0.78 + 0.30 * dome)
+                y_off[i] = geom.head_radius_mm * 0.06 * dome
+            else:
+                u = (s - 0.88) / 0.12
+                taper = max(0.32, max(0.0, 1.0 - u) ** 0.55)
+                ry[i] = geom.head_radius_mm * 0.72 * taper
+                rz[i] = geom.head_radius_mm * 0.68 * taper
+                y_off[i] = -geom.head_radius_mm * 0.10 * u
+        elif is_horse:
+            if s < 0.14:
+                u = s / 0.14
+                p = math.sin(u * math.pi * 0.5) ** 0.65
+                ry[i] = geom.torso_radius_y_mm * (0.34 + 0.64 * p)
+                rz[i] = geom.torso_radius_z_mm * (0.32 + 0.66 * p)
+            elif s < 0.52:
+                u = (s - 0.14) / 0.38
+                swell = math.sin(u * math.pi)
+                ry[i] = geom.torso_radius_y_mm * (0.94 + 0.14 * swell)
+                rz[i] = geom.torso_radius_z_mm * (0.94 + 0.12 * swell)
+                y_off[i] = -geom.torso_radius_y_mm * 0.05 * swell
+            elif s < 0.76:
+                u = (s - 0.52) / 0.24
+                t = 0.5 - 0.5 * math.cos(u * math.pi)
+                ry[i] = geom.torso_radius_y_mm * (0.86 * (1.0 - t) + 0.44 * t)
+                rz[i] = geom.torso_radius_z_mm * (0.76 * (1.0 - t) + 0.38 * t)
+            elif s < 0.87:
+                u = (s - 0.76) / 0.11
+                dome = math.sin(u * math.pi)
+                ry[i] = geom.head_radius_mm * (0.88 + 0.26 * dome)
+                rz[i] = geom.head_radius_mm * (0.74 + 0.22 * dome)
+            else:
+                u = (s - 0.87) / 0.13
+                taper = max(0.46, 1.0 - 0.52 * u)
+                ry[i] = geom.head_radius_mm * 0.82 * taper
+                rz[i] = geom.head_radius_mm * 0.66 * taper
         else:
             if s < 0.12:
                 u = s / 0.12
@@ -334,22 +399,22 @@ def _body_envelope(
             elif s < 0.66:
                 u = (s - 0.48) / 0.18
                 t = 0.5 - 0.5 * math.cos(u * math.pi)
-                neck_ry = max(geom.head_radius_mm * 0.80, geom.torso_radius_y_mm * 0.62)
-                neck_rz = max(geom.head_radius_mm * 0.78, geom.torso_radius_z_mm * 0.60)
+                neck_ry = max(geom.head_radius_mm * 0.80, geom.torso_radius_y_mm * 0.58)
+                neck_rz = max(geom.head_radius_mm * 0.80, geom.torso_radius_z_mm * 0.56)
                 ry[i] = geom.torso_radius_y_mm * 0.92 * (1.0 - t) + neck_ry * t
                 rz[i] = geom.torso_radius_z_mm * 0.94 * (1.0 - t) + neck_rz * t
-            elif s < 0.82:
-                u = (s - 0.66) / 0.16
+            elif s < 0.83:
+                u = (s - 0.66) / 0.17
                 dome = math.sin(u * math.pi)
-                ry[i] = geom.head_radius_mm * (0.84 + 0.22 * dome)
-                rz[i] = geom.head_radius_mm * (0.82 + 0.20 * dome)
+                ry[i] = geom.head_radius_mm * (0.86 + 0.20 * dome)
+                rz[i] = geom.head_radius_mm * (0.86 + 0.22 * dome)
                 y_off[i] = geom.head_radius_mm * 0.06 * dome
             else:
-                u = (s - 0.82) / 0.18
-                taper = max(0.14, max(0.0, 1.0 - u) ** 0.78)
-                ry[i] = geom.head_radius_mm * 0.84 * taper
-                rz[i] = geom.head_radius_mm * 0.82 * taper
-                y_off[i] = -geom.head_radius_mm * 0.16 * u
+                u = (s - 0.83) / 0.17
+                taper = max(0.18, max(0.0, 1.0 - u) ** 0.65)
+                ry[i] = geom.head_radius_mm * 0.82 * taper
+                rz[i] = geom.head_radius_mm * 0.78 * taper
+                y_off[i] = -geom.head_radius_mm * 0.14 * u
 
     return centers, ry, rz, y_off
 
@@ -361,30 +426,218 @@ def _sample_station(
     y_off: np.ndarray,
     s: float,
 ) -> tuple[np.ndarray, float, float]:
-    """Interpolate body centerline (with y_off) and radii at normalized station s in [0, 1]."""
     n = centers.shape[0]
-    u = max(0.0, min(1.0, float(s))) * (n - 1)
-    i0 = int(math.floor(u))
+    f = max(0.0, min(1.0, float(s))) * (n - 1)
+    i0 = int(math.floor(f))
     i1 = min(n - 1, i0 + 1)
-    t = u - i0
+    t = f - i0
     c = centers[i0] * (1.0 - t) + centers[i1] * t
-    yo = float(y_off[i0] * (1.0 - t) + y_off[i1] * t)
-    pt = np.array([c[0], c[1] + yo, c[2]], dtype=np.float64)
-    return pt, float(ry[i0] * (1.0 - t) + ry[i1] * t), float(rz[i0] * (1.0 - t) + rz[i1] * t)
+    c = c + np.array([0.0, float(y_off[i0] * (1.0 - t) + y_off[i1] * t), 0.0])
+    ryi = float(ry[i0] * (1.0 - t) + ry[i1] * t)
+    rzi = float(rz[i0] * (1.0 - t) + rz[i1] * t)
+    return c, ryi, rzi
+
+
+def _build_human_anatomy(
+    geom: HumanMorphologyGeometry,
+    phys: OrganismPhysiology,
+    *,
+    detail: str = "high",
+) -> OrganismAnatomy:
+    """Build upright bipedal skeleton, ribcage, and internal organs inside Human outer envelope."""
+    hi = detail == "high"
+    n_lat = 7 if hi else 5
+    n_lon = 10 if hi else 7
+    n_ring = 8 if hi else 6
+    org_map = phys.organ_map()
+
+    sp = np.asarray(geom.spine_points, dtype=np.float64)
+    pel_y = float(sp[0, 1])
+    sh_y = float(sp[3, 1])
+    torso_h = max(1.0, sh_y - pel_y)
+    rx = geom.torso_radius_x_mm
+    rz = geom.torso_radius_z_mm
+    hr = geom.head_radius_mm
+    head_c = sp[5]
+
+    # 1. SKELETON: vertical S-curved spine, skull, pelvis, arm & leg long bones
+    skel = _PartBuilder()
+    spine_chain = _catmull_rom_chain(sp[:6], 18 if hi else 12)
+    # Shift spine slightly posterior (-X) inside torso
+    spine_chain[:, 0] -= rx * 0.28
+    v_r = np.full(spine_chain.shape[0], rx * 0.14)
+    skel.add_tube(spine_chain, v_r, v_r * 1.1, n_ring=n_ring)
+
+    # Skull cranium
+    skel.add_ellipsoid(head_c, (hr * 0.72, hr * 0.80, hr * 0.64), n_lat=n_lat, n_lon=n_lon)
+
+    # Pelvis iliac wings
+    for sgn in (1.0, -1.0):
+        il_pts = np.asarray(
+            [
+                [sp[0, 0] - rx * 0.15, pel_y + torso_h * 0.08, sgn * geom.hip_half_width_mm * 0.22],
+                [sp[0, 0], pel_y + torso_h * 0.02, sgn * geom.hip_half_width_mm * 0.62],
+                [sp[0, 0] + rx * 0.05, pel_y - torso_h * 0.04, sgn * geom.hip_half_width_mm * 0.52],
+            ],
+            dtype=np.float64,
+        )
+        skel.add_tube(il_pts, np.full(3, rx * 0.16), np.full(3, rx * 0.16), n_ring=6)
+
+    # Arm & leg long bones (strictly inside outer limb tubes)
+    sh_x = float(sp[3, 0])
+    arm_l = geom.forelimb_length_mm
+    leg_l = geom.hindlimb_length_mm
+    lr = geom.limb_radius_mm
+    for sgn in (1.0, -1.0):
+        a0 = np.array([sh_x, sh_y - lr * 0.35, sgn * (geom.shoulder_half_width_mm * 0.95)])
+        a1 = np.array([sh_x - lr * 0.25, sh_y - arm_l * 0.44, sgn * (geom.shoulder_half_width_mm * 1.15)])
+        a2 = np.array([sh_x + lr * 0.35, sh_y - arm_l * 0.82, sgn * (geom.shoulder_half_width_mm * 1.24)])
+        arm_b = _catmull_rom_chain(np.vstack([a0, a1, a2]), 7)
+        skel.add_tube(arm_b, np.full(7, lr * 0.28), np.full(7, lr * 0.28), n_ring=6)
+
+        l0 = np.array([0.0, pel_y, sgn * (geom.hip_half_width_mm * 0.58)])
+        l1 = np.array([lr * 0.15, pel_y - leg_l * 0.48, sgn * (geom.hip_half_width_mm * 0.56)])
+        l2 = np.array([-lr * 0.10, lr * 1.2, sgn * (geom.hip_half_width_mm * 0.54)])
+        leg_b = _catmull_rom_chain(np.vstack([l0, l1, l2]), 9)
+        leg_r = np.linspace(lr * 0.38, lr * 0.24, 9)
+        skel.add_tube(leg_b, leg_r, leg_r, n_ring=6)
+
+    # 2. RIBCAGE (horizontal hoops around upper thorax, anim_role="lungs")
+    ribs = _PartBuilder()
+    n_ribs = 7 if hi else 5
+    for k in range(n_ribs):
+        u = k / max(n_ribs - 1, 1)
+        y_r = pel_y + torso_h * (0.50 + 0.36 * u)
+        taper = 0.82 + 0.18 * math.sin(u * math.pi)
+        r_x = rx * 0.66 * taper
+        r_z = rz * 0.68 * taper
+        for sgn in (1.0, -1.0):
+            angles = np.linspace(-0.48 * math.pi, 0.46 * math.pi, 8 if hi else 6)
+            pts = np.asarray(
+                [[math.sin(a) * r_x, y_r - torso_h * 0.02 * (1.0 + math.sin(a)), sgn * math.cos(a) * r_z] for a in angles],
+                dtype=np.float64,
+            )
+            ribs.add_tube(pts, np.full(pts.shape[0], rx * 0.055), np.full(pts.shape[0], rx * 0.055), n_ring=5)
+
+    # 3. BRAIN (paired cerebral hemispheres + cerebellum inside skull)
+    brain = _PartBuilder()
+    for sgn in (1.0, -1.0):
+        brain.add_ellipsoid(
+            head_c + np.array([hr * 0.04, hr * 0.14, sgn * hr * 0.24]),
+            (hr * 0.48, hr * 0.44, hr * 0.25),
+            n_lat=n_lat,
+            n_lon=n_lon,
+        )
+    brain.add_ellipsoid(
+        head_c + np.array([-hr * 0.24, -hr * 0.22, 0.0]),
+        (hr * 0.24, hr * 0.20, hr * 0.34),
+        n_lat=max(4, n_lat - 1),
+        n_lon=max(6, n_lon - 2),
+    )
+
+    # 4. HEART (slightly left anterior thorax, -Z is left, +X is anterior)
+    heart = _PartBuilder()
+    heart.add_ellipsoid(
+        np.array([rx * 0.16, pel_y + torso_h * 0.68, -rz * 0.14]),
+        (rx * 0.28, torso_h * 0.10, rz * 0.20),
+        n_lat=n_lat,
+        n_lon=n_lon,
+        rot_z_rad=0.22,
+    )
+
+    # 5. LUNGS (paired thoracic lobes flanking heart)
+    lungs = _PartBuilder()
+    for sgn in (1.0, -1.0):
+        side = 1.04 if sgn > 0 else 0.94
+        lungs.add_ellipsoid(
+            np.array([-rx * 0.04, pel_y + torso_h * 0.72, sgn * rz * 0.34]),
+            (rx * 0.36 * side, torso_h * 0.17 * side, rz * 0.24 * side),
+            n_lat=n_lat,
+            n_lon=n_lon,
+        )
+
+    # 6. LIVER (right upper abdomen, +Z right)
+    liver = _PartBuilder()
+    liver.add_ellipsoid(
+        np.array([rx * 0.10, pel_y + torso_h * 0.45, rz * 0.22]),
+        (rx * 0.34, torso_h * 0.085, rz * 0.32),
+        n_lat=n_lat,
+        n_lon=n_lon,
+    )
+
+    # 7. GI TRACT (stomach left upper + coiled intestines mid/lower abdomen)
+    gi = _PartBuilder()
+    gi.add_ellipsoid(
+        np.array([rx * 0.08, pel_y + torso_h * 0.42, -rz * 0.22]),
+        (rx * 0.26, torso_h * 0.075, rz * 0.22),
+        n_lat=max(5, n_lat - 1),
+        n_lon=max(7, n_lon - 2),
+    )
+    n_coil = 16 if hi else 10
+    coil_pts = []
+    for k in range(n_coil):
+        u = k / max(n_coil - 1, 1)
+        y_c = pel_y + torso_h * (0.34 - 0.24 * u)
+        phase = k * (math.pi * 0.68)
+        coil_pts.append([rx * (0.14 + 0.14 * math.sin(phase)), y_c, rz * 0.34 * math.cos(phase)])
+    gi.add_tube(
+        np.asarray(coil_pts, dtype=np.float64),
+        np.full(n_coil, min(rx, rz) * 0.18),
+        np.full(n_coil, min(rx, rz) * 0.18),
+        n_ring=n_ring,
+    )
+
+    # 8. KIDNEYS (paired dorsal retroperitoneal)
+    kidneys = _PartBuilder()
+    for sgn, y_f in ((1.0, 0.34), (-1.0, 0.37)):
+        kidneys.add_ellipsoid(
+            np.array([-rx * 0.26, pel_y + torso_h * y_f, sgn * rz * 0.28]),
+            (rx * 0.14, torso_h * 0.055, rz * 0.14),
+            n_lat=max(5, n_lat - 1),
+            n_lon=max(7, n_lon - 2),
+        )
+
+    bone_org = org_map["skeleton"]
+    groups = (
+        skel.finish(group_id="skeleton", label="Skeleton", category="skeleton", mass_g=bone_org.mass_g * 0.82, volume_cm3=bone_org.volume_cm3 * 0.82, color=ANATOMY_COLORS["skeleton"], anim_role="none"),
+        ribs.finish(group_id="ribcage", label="Ribcage", category="skeleton", mass_g=bone_org.mass_g * 0.18, volume_cm3=bone_org.volume_cm3 * 0.18, color=ANATOMY_COLORS["ribcage"], anim_role="lungs"),
+        brain.finish(group_id="brain", label=org_map["brain"].label, category="organ", mass_g=org_map["brain"].mass_g, volume_cm3=org_map["brain"].volume_cm3, color=ANATOMY_COLORS["brain"], anim_role="none"),
+        heart.finish(group_id="heart", label=org_map["heart"].label, category="organ", mass_g=org_map["heart"].mass_g, volume_cm3=org_map["heart"].volume_cm3, color=ANATOMY_COLORS["heart"], anim_role="heart"),
+        lungs.finish(group_id="lungs", label=org_map["lungs"].label, category="organ", mass_g=org_map["lungs"].mass_g, volume_cm3=org_map["lungs"].volume_cm3, color=ANATOMY_COLORS["lungs"], anim_role="lungs"),
+        liver.finish(group_id="liver", label=org_map["liver"].label, category="organ", mass_g=org_map["liver"].mass_g, volume_cm3=org_map["liver"].volume_cm3, color=ANATOMY_COLORS["liver"], anim_role="none"),
+        gi.finish(group_id="gi_tract", label=org_map["gi_tract"].label, category="organ", mass_g=org_map["gi_tract"].mass_g, volume_cm3=org_map["gi_tract"].volume_cm3, color=ANATOMY_COLORS["gi_tract"], anim_role="none"),
+        kidneys.finish(group_id="kidneys", label=org_map["kidneys"].label, category="organ", mass_g=org_map["kidneys"].mass_g, volume_cm3=org_map["kidneys"].volume_cm3, color=ANATOMY_COLORS["kidneys"], anim_role="none"),
+    )
+    return OrganismAnatomy(species_id="human", label=geom.label, groups=groups)
 
 
 def build_organism_anatomy(
-    geom: MouseMorphologyGeometry | RabbitMorphologyGeometry,
+    geom: (
+        MouseMorphologyGeometry
+        | RabbitMorphologyGeometry
+        | CatMorphologyGeometry
+        | HorseMorphologyGeometry
+        | HumanMorphologyGeometry
+    ),
     physiology: OrganismPhysiology | None = None,
     *,
     detail: str = "high",
 ) -> OrganismAnatomy:
     """Build procedural 3D skeleton and internal organ meshes inside the outer body envelope."""
     is_rabbit = isinstance(geom, RabbitMorphologyGeometry)
-    sp = "rabbit" if is_rabbit else "mouse"
+    is_cat = isinstance(geom, CatMorphologyGeometry)
+    is_horse = isinstance(geom, HorseMorphologyGeometry)
+    is_human = isinstance(geom, HumanMorphologyGeometry)
+    sp = (
+        "rabbit"
+        if is_rabbit
+        else ("cat" if is_cat else ("horse" if is_horse else ("human" if is_human else "mouse")))
+    )
     phys = (
         physiology if physiology is not None else compute_organism_physiology(geom, species_id=sp)
     )
+    if is_human:
+        return _build_human_anatomy(geom, phys, detail=detail)
     org_map = phys.organ_map()
 
     hi = detail == "high"
@@ -392,7 +645,7 @@ def build_organism_anatomy(
     n_lon = 10 if hi else 7
     n_ring = 8 if hi else 6
 
-    n_st = 34 if is_rabbit else 32
+    n_st = 38 if is_horse else (34 if (is_rabbit or is_cat) else 32)
     centers, ry, rz, y_off = _body_envelope(geom, n_st=n_st)
 
     nominal_frac = {
@@ -414,7 +667,7 @@ def build_organism_anatomy(
     # 1. SKELETON (skull, spine, pelvis, limb long bones)
     skel = _PartBuilder()
 
-    v_s = np.linspace(0.10, 0.70, 18 if hi else 12)
+    v_s = np.linspace(0.10, 0.76 if is_horse else (0.74 if is_cat else 0.70), 18 if hi else 12)
     v_pts = []
     v_r = []
     for s in v_s:
@@ -428,8 +681,10 @@ def build_organism_anatomy(
         n_ring=n_ring,
     )
 
-    head_c, head_ry, head_rz = _sample_station(centers, ry, rz, y_off, 0.75)
-    snout_c, snout_ry, snout_rz = _sample_station(centers, ry, rz, y_off, 0.87)
+    head_s = 0.81 if is_horse else (0.80 if is_cat else 0.75)
+    snout_s = 0.92 if is_horse else (0.91 if is_cat else 0.87)
+    head_c, head_ry, head_rz = _sample_station(centers, ry, rz, y_off, head_s)
+    snout_c, snout_ry, snout_rz = _sample_station(centers, ry, rz, y_off, snout_s)
     skel.add_ellipsoid(
         head_c + np.array([0.0, head_ry * 0.08, 0.0]),
         (geom.head_length_mm * 0.34, head_ry * 0.56, head_rz * 0.56),
@@ -457,8 +712,8 @@ def build_organism_anatomy(
         p_rad = np.full(3, min(pel_ry, pel_rz) * 0.12)
         skel.add_tube(ilium_pts, p_rad, p_rad, n_ring=6)
 
-    tx_idx = int(round((0.54 if is_rabbit else 0.52) * (n_st - 1)))
-    px_idx = int(round((0.22 if is_rabbit else 0.24) * (n_st - 1)))
+    tx_idx = int(round((0.46 if is_horse else (0.56 if is_cat else (0.54 if is_rabbit else 0.52))) * (n_st - 1)))
+    px_idx = int(round((0.14 if is_horse else (0.18 if is_cat else (0.22 if is_rabbit else 0.24))) * (n_st - 1)))
     tx = centers[tx_idx]
     px = centers[px_idx]
     lr = geom.limb_radius_mm
@@ -466,7 +721,7 @@ def build_organism_anatomy(
     bone_r_hind = lr * 0.42
 
     for sgn in (1.0, -1.0):
-        if is_rabbit:
+        if is_rabbit or is_horse:
             sh = np.array(
                 [
                     tx[0] + geom.torso_length_mm * 0.04,
@@ -504,6 +759,22 @@ def build_organism_anatomy(
                     sgn * geom.torso_radius_z_mm * 0.82,
                 ]
             )
+        elif is_cat:
+            sh = np.array([tx[0] + geom.torso_length_mm * 0.05, tx[1] - geom.torso_radius_y_mm * 0.25, sgn * geom.torso_radius_z_mm * 0.64])
+            el = np.array([sh[0] - lr * 0.55, sh[1] * 0.55, sgn * geom.torso_radius_z_mm * 0.66])
+            wr = np.array([sh[0] + lr * 0.20, lr * 1.10, sgn * geom.torso_radius_z_mm * 0.62])
+            hp = np.array([px[0], px[1] - geom.torso_radius_y_mm * 0.12, sgn * geom.torso_radius_z_mm * 0.72])
+            kn = np.array([hp[0] + geom.torso_length_mm * 0.10, hp[1] * 0.62, sgn * geom.torso_radius_z_mm * 0.76])
+            ak = np.array([hp[0] - geom.torso_length_mm * 0.10, hp[1] * 0.26, sgn * geom.torso_radius_z_mm * 0.70])
+            hpw = np.array([hp[0] + lr * 1.0, lr * 0.58, sgn * geom.torso_radius_z_mm * 0.68])
+        elif is_horse:
+            sh = np.array([tx[0] + geom.torso_length_mm * 0.04, tx[1] - geom.torso_radius_y_mm * 0.22, sgn * geom.torso_radius_z_mm * 0.66])
+            el = np.array([sh[0] + lr * 0.20, sh[1] * 0.50, sgn * geom.torso_radius_z_mm * 0.64])
+            wr = np.array([sh[0] + lr * 0.10, lr * 1.9, sgn * geom.torso_radius_z_mm * 0.62])
+            hp = np.array([px[0], px[1] - geom.torso_radius_y_mm * 0.08, sgn * geom.torso_radius_z_mm * 0.72])
+            kn = np.array([hp[0] + geom.torso_length_mm * 0.08, hp[1] * 0.68, sgn * geom.torso_radius_z_mm * 0.76])
+            ak = np.array([hp[0] - geom.torso_length_mm * 0.12, hp[1] * 0.38, sgn * geom.torso_radius_z_mm * 0.68])
+            hpw = np.array([hp[0] - geom.torso_length_mm * 0.08, lr * 1.9, sgn * geom.torso_radius_z_mm * 0.64])
         else:
             sh = np.array(
                 [
@@ -535,7 +806,7 @@ def build_organism_anatomy(
     # 2. RIBCAGE (separate skeleton group with anim_role="lungs")
     ribs = _PartBuilder()
     n_ribs = 7 if hi else 5
-    rib_s_vals = np.linspace(0.41, 0.59, n_ribs)
+    rib_s_vals = np.linspace(0.36, 0.50, n_ribs) if is_horse else np.linspace(0.41, 0.59, n_ribs)
     for k, s in enumerate(rib_s_vals):
         c, ryi, rzi = _sample_station(centers, ry, rz, y_off, float(s))
         taper = 0.82 + 0.18 * math.sin((k / max(n_ribs - 1, 1)) * math.pi)
@@ -588,7 +859,7 @@ def build_organism_anatomy(
     # 4. HEART (anterior ventral thorax, slight left offset -Z, anim_role="heart")
     heart = _PartBuilder()
     hs = _vol_scale("heart")
-    h_c, h_ry, h_rz = _sample_station(centers, ry, rz, y_off, 0.52)
+    h_c, h_ry, h_rz = _sample_station(centers, ry, rz, y_off, 0.44 if is_horse else 0.52)
     h_pos = h_c + np.array([0.0, -h_ry * 0.18, -h_rz * 0.10])
     heart.add_ellipsoid(
         h_pos,
@@ -601,7 +872,7 @@ def build_organism_anatomy(
     # 5. LUNGS (paired thoracic lobes flanking heart, anim_role="lungs")
     lungs = _PartBuilder()
     ls = _vol_scale("lungs")
-    lu_c, lu_ry, lu_rz = _sample_station(centers, ry, rz, y_off, 0.49)
+    lu_c, lu_ry, lu_rz = _sample_station(centers, ry, rz, y_off, 0.42 if is_horse else 0.49)
     for sgn in (1.0, -1.0):
         side_mult = 1.04 if sgn > 0 else 0.94
         lungs.add_ellipsoid(
@@ -619,7 +890,7 @@ def build_organism_anatomy(
     # 6. LIVER (anterior abdominal dome immediately caudal to diaphragm)
     liver = _PartBuilder()
     lvs = _vol_scale("liver")
-    lv_c, lv_ry, lv_rz = _sample_station(centers, ry, rz, y_off, 0.39)
+    lv_c, lv_ry, lv_rz = _sample_station(centers, ry, rz, y_off, 0.33 if is_horse else 0.39)
     liver.add_ellipsoid(
         lv_c + np.array([0.0, -lv_ry * 0.05, lv_rz * 0.14]),
         (geom.torso_length_mm * 0.095 * lvs, lv_ry * 0.38 * lvs, lv_rz * 0.36 * lvs),
@@ -638,7 +909,7 @@ def build_organism_anatomy(
     # 7. GI TRACT (stomach + coiled gut; prominent hindgut cecum for Rabbit)
     gi = _PartBuilder()
     gis = _vol_scale("gi_tract")
-    st_c, st_ry, st_rz = _sample_station(centers, ry, rz, y_off, 0.33)
+    st_c, st_ry, st_rz = _sample_station(centers, ry, rz, y_off, 0.28 if is_horse else 0.33)
     gi.add_ellipsoid(
         st_c + np.array([0.0, -st_ry * 0.02, -st_rz * 0.20]),
         (geom.torso_length_mm * 0.075 * gis, st_ry * 0.28 * gis, st_rz * 0.26 * gis),
@@ -646,7 +917,7 @@ def build_organism_anatomy(
         n_lon=max(7, n_lon - 2),
     )
     n_coil = 18 if hi else 12
-    coil_s = np.linspace(0.32, 0.17, n_coil)
+    coil_s = np.linspace(0.27 if is_horse else 0.32, 0.15 if is_horse else 0.17, n_coil)
     coil_pts = []
     coil_r = []
     for k, s in enumerate(coil_s):
@@ -676,7 +947,8 @@ def build_organism_anatomy(
     # 8. KIDNEYS (paired dorsal retroperitoneal beans, right slightly anterior)
     kidneys = _PartBuilder()
     ks = _vol_scale("kidneys")
-    for sgn, s_pos in ((1.0, 0.30), (-1.0, 0.26)):
+    k_pairs = ((1.0, 0.25), (-1.0, 0.22)) if is_horse else ((1.0, 0.30), (-1.0, 0.26))
+    for sgn, s_pos in k_pairs:
         kc, kry, krz = _sample_station(centers, ry, rz, y_off, s_pos)
         kidneys.add_ellipsoid(
             kc + np.array([0.0, kry * 0.18, sgn * krz * 0.30]),

@@ -28,6 +28,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from .genome_presets_extended import (
+    CAT_CURATED_LOCI,
+    CAT_FCA126_CHROMS,
+    HORSE_CURATED_LOCI,
+    HORSE_EQUCAB3_CHROMS,
+    HUMAN_CURATED_LOCI,
+    HUMAN_GRCH38_CHROMS,
+)
+
 SCHEMA_VERSION = "1.0"
 BIN_THRESHOLD_GENES = 200
 BIN_SIZE_BP = 10_000_000  # 10 Mb window bins
@@ -125,7 +134,10 @@ def _contig_sort_key(name: str) -> tuple[int, int, str]:
 
 
 def _is_primary_chromosome(name: str) -> bool:
-    return _contig_sort_key(name)[0] < 2
+    s = name.strip()
+    if s.lower().startswith("chr"):
+        s = s[3:]
+    return bool(re.match(r"^(?:[0-9]{1,2}|[A-F][0-9]|X|Y|M|MT)$", s, flags=re.IGNORECASE))
 
 
 # ---------------------------------------------------------------------------
@@ -1612,7 +1624,14 @@ RABBIT_CURATED_LOCI: list[_LocusTuple] = [
 
 def _species_loci_lookup(species: str) -> dict[str, _LocusTuple]:
     sp = str(species or "mouse").strip().lower()
-    src = RABBIT_CURATED_LOCI if sp == "rabbit" else MOUSE_CURATED_LOCI
+    src_map = {
+        "mouse": MOUSE_CURATED_LOCI,
+        "rabbit": RABBIT_CURATED_LOCI,
+        "cat": CAT_CURATED_LOCI,
+        "horse": HORSE_CURATED_LOCI,
+        "human": HUMAN_CURATED_LOCI,
+    }
+    src = src_map.get(sp, MOUSE_CURATED_LOCI)
     return {item[0].lower(): item for item in src}
 
 
@@ -1671,15 +1690,20 @@ def _init_db_schema(conn: sqlite3.Connection) -> None:
 def build_builtin_preset_db(species: str, db_path: str | Path) -> Path:
     """Create (or reuse) the curated SQLite preset DB for Mouse (GRCm39) or Rabbit (mOryCun1.1)."""
     sp = str(species or "mouse").strip().lower()
-    if sp not in ("mouse", "rabbit"):
-        raise ValueError(f"Unsupported species {species!r}; expected 'mouse' or 'rabbit'")
+    preset_map = {
+        "mouse": ("GRCm39", MOUSE_GRCM39_CHROMS, MOUSE_CURATED_LOCI),
+        "rabbit": ("mOryCun1.1", RABBIT_ORYCUN_CHROMS, RABBIT_CURATED_LOCI),
+        "cat": ("F.catus_Fca126_mat1.0", CAT_FCA126_CHROMS, CAT_CURATED_LOCI),
+        "horse": ("EquCab3.0", HORSE_EQUCAB3_CHROMS, HORSE_CURATED_LOCI),
+        "human": ("GRCh38", HUMAN_GRCH38_CHROMS, HUMAN_CURATED_LOCI),
+    }
+    if sp not in preset_map:
+        raise ValueError(f"Unsupported species {species!r}; expected one of {tuple(preset_map)}")
 
     out = Path(db_path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    assembly = "mOryCun1.1" if sp == "rabbit" else "GRCm39"
-    chroms = RABBIT_ORYCUN_CHROMS if sp == "rabbit" else MOUSE_GRCM39_CHROMS
-    loci = RABBIT_CURATED_LOCI if sp == "rabbit" else MOUSE_CURATED_LOCI
+    assembly, chroms, loci = preset_map[sp]
 
     # Reuse if already built with matching schema & locus count
     if out.exists() and out.stat().st_size > 0:
@@ -2604,8 +2628,8 @@ class GenomeIndexManager:
 
     def _norm_species(self, species: str) -> str:
         sp = str(species or "mouse").strip().lower()
-        if sp not in ("mouse", "rabbit"):
-            raise ValueError(f"Unsupported species {species!r}; expected 'mouse' or 'rabbit'")
+        if sp not in ("mouse", "rabbit", "cat", "horse", "human"):
+            raise ValueError(f"Unsupported species {species!r}; expected 'mouse', 'rabbit', 'cat', 'horse', or 'human'")
         return sp
 
     def get(self, species: str = "mouse") -> ReferenceGenomeIndex:
