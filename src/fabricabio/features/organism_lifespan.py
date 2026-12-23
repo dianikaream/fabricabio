@@ -42,7 +42,9 @@ from .organism import (
     build_organism_signals,
     compute_mouse_morphology,
 )
+from .organism_anatomy import build_organism_anatomy
 from .organism_mesh import OrganismSurfaceMesh, build_organism_mesh
+from .organism_physiology import compute_organism_physiology
 from .organism_rabbit import (
     RABBIT_ENVIRONMENTS,
     RABBIT_MAX_AGE_MONTHS,
@@ -217,6 +219,7 @@ class LifespanFrame:
     ear_development: float
     milestones_reached: tuple[str, ...]
     keyframe_index: int | None = None
+    physiology: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -245,6 +248,7 @@ class LifespanFrame:
             "ear_development": round(self.ear_development, 4),
             "milestones_reached": list(self.milestones_reached),
             "keyframe_index": self.keyframe_index,
+            **({"physiology": self.physiology} if self.physiology is not None else {}),
         }
 
     @classmethod
@@ -275,6 +279,7 @@ class LifespanFrame:
             ear_development=float(d["ear_development"]),
             milestones_reached=tuple(str(x) for x in d.get("milestones_reached", ())),
             keyframe_index=None if d.get("keyframe_index") is None else int(d["keyframe_index"]),
+            physiology=d.get("physiology") if isinstance(d.get("physiology"), dict) else None,
         )
 
 
@@ -866,6 +871,7 @@ def simulate_organism_lifespan(
 
         # Build 3D mesh keyframe on stride, always including birth (0) and death (last)
         kf_idx: int | None = None
+        mesh_area_mm2: float | None = None
         if idx == 0 or idx == len(grid_days) - 1 or (idx % keyframe_stride == 0):
             mesh = build_organism_mesh(
                 geom,
@@ -874,8 +880,24 @@ def simulate_organism_lifespan(
                 eye_open_fraction=eye_open,
                 ear_development=ear_dev,
             )
+            mesh_area_mm2 = mesh.surface_area_mm2()
             kf_idx = len(keyframes)
             keyframes.append(mesh.to_dict(precision=2))
+
+        phys = compute_organism_physiology(
+            geom,
+            species_id=sp,
+            age_months=age_mo,
+            sex=sex_val,
+            environment=env_val,
+            genotype=resolved_geno,
+            adiposity_fraction=adip_frac,
+            body_mass_std_g=mass_std,
+            compartments=comp,
+            mesh_surface_area_mm2=mesh_area_mm2,
+            fur_coverage=fur_cov,
+            ear_development=ear_dev,
+        )
 
         frames.append(
             LifespanFrame(
@@ -904,6 +926,7 @@ def simulate_organism_lifespan(
                 ear_development=ear_dev,
                 milestones_reached=reached,
                 keyframe_index=kf_idx,
+                physiology=phys.to_dict(),
             )
         )
 
@@ -1080,3 +1103,89 @@ def export_lifespan_frame_obj(result: OrganismLifespanResult, frame_index: int) 
         spine_points=(),
     )
     return mesh.to_obj()
+
+def build_lifespan_frame_anatomy(
+    result: OrganismLifespanResult,
+    frame_index: int,
+    *,
+    detail: str = "medium",
+) -> dict[str, Any]:
+    """Build 3D internal organs & skeleton on-demand for a specific lifespan frame."""
+    if not result.frames:
+        raise ValueError("Lifespan simulation contains no frames")
+    idx = max(0, min(len(result.frames) - 1, int(frame_index)))
+    fr = result.frames[idx]
+    sp = result.species_id
+    cfg = _SPECIES_LIFESPAN_CFG[sp]
+    geno = dict(result.genotype)
+    age_mo = fr.age_months
+
+    def _eval(a: float) -> Any:
+        clamped = max(cfg["min_model_age_mo"], min(cfg["max_model_age_mo"], a))
+        if sp == "rabbit":
+            return compute_rabbit_morphology(
+                sex=result.sex,
+                age_months=clamped,
+                environment=result.environment,
+                genotype=geno,
+                n_samples=20,
+                seed=result.seed,
+            )
+        return compute_mouse_morphology(
+            sex=result.sex,
+            age_months=clamped,
+            environment=result.environment,
+            genotype=geno,
+            n_samples=20,
+            seed=result.seed,
+        )
+
+    if age_mo < cfg["min_model_age_mo"]:
+        anchor = _eval(cfg["min_model_age_mo"])
+        geom = _scale_geometry_for_age(
+            anchor.geometry_mean,
+            mass_ratio=fr.body_mass_g / max(anchor.body_mass_g.mean, 1e-6),
+            length_ratio=fr.body_length_mm / max(anchor.body_length_mm.mean, 1e-6),
+            is_neonate=True,
+        )
+    elif age_mo <= cfg["max_model_age_mo"]:
+        geom = _eval(age_mo).geometry_mean
+    else:
+        anchor = _eval(cfg["max_model_age_mo"])
+        geom = _scale_geometry_for_age(
+            anchor.geometry_mean,
+            mass_ratio=fr.body_mass_g / max(anchor.body_mass_g.mean, 1e-6),
+            length_ratio=fr.body_length_mm / max(anchor.body_length_mm.mean, 1e-6),
+            extra_kyphosis=max(0.0, fr.kyphosis_index - anchor.geometry_mean.kyphosis_index),
+        )
+
+    comp = {
+        "lean_muscle_mass_g": fr.lean_muscle_mass_g,
+        "adipose_mass_g": fr.adipose_mass_g,
+        "bone_mass_g": fr.bone_mass_g,
+        "visceral_organs_mass_g": fr.visceral_organs_mass_g,
+        "brain_mass_g": fr.brain_mass_g,
+        "heart_mass_g": fr.heart_mass_g,
+        "liver_mass_g": fr.liver_mass_g,
+        "kidneys_mass_g": fr.kidneys_mass_g,
+        "other_viscera_g": fr.other_viscera_g,
+        "bmr_watts": fr.bmr_watts,
+    }
+    phys = compute_organism_physiology(
+        geom,
+        species_id=sp,
+        age_months=age_mo,
+        sex=result.sex,
+        environment=result.environment,
+        genotype=geno,
+        body_mass_std_g=fr.body_mass_std_g,
+        compartments=comp,
+        fur_coverage=fr.fur_coverage,
+        ear_development=fr.ear_development,
+    )
+    anat = build_organism_anatomy(geom, phys, detail=detail)
+    return {
+        "frame_index": idx,
+        "anatomy": anat.to_dict(precision=2),
+        "physiology": phys.to_dict(),
+    }

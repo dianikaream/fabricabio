@@ -70,14 +70,36 @@
             <button class="btn small" id="orgCam34" title="3/4 perspective view">3/4</button>
             <button class="btn small" id="orgCamSide" title="Lateral profile (shows kyphosis &amp; length)">Side</button>
             <button class="btn small" id="orgCamTop" title="Dorsal view (shows trunk girth)">Top</button>
+            <span class="org-view-seg" role="group" aria-label="3D view mode">
+              <button class="seg small on" data-org-view="surface" id="orgViewSurface" title="Opaque coat surface">Surface</button>
+              <button class="seg small" data-org-view="xray" id="orgViewXray" title="Translucent X-Ray skin over internal skeleton and organs">X-Ray</button>
+              <button class="seg small" data-org-view="organs" id="orgViewOrgans" title="Internal skeleton and organs only">Organs</button>
+            </span>
             <label class="org-env-toggle" title="Show translucent +/- 1 sigma biological + genetic uncertainty envelope">
-              <input type="checkbox" id="orgShowEnvelope" checked /> ±1σ envelope
+              <input type="checkbox" id="orgShowEnvelope" checked /> ±1σ
             </label>
             <label class="org-env-toggle" title="Show spine centerline &amp; kyphosis curvature">
               <input type="checkbox" id="orgShowSpine" checked /> Spine
             </label>
-            <span class="muted small" style="margin-left:auto">Drag to orbit · Scroll to zoom</span>
+            <span class="muted small" style="margin-left:auto">Drag to orbit · Scroll</span>
           </div>
+          <div class="org-anat-bar" id="orgAnatBar">
+            <label class="org-opacity-wrap" title="Outer skin opacity in X-Ray mode">
+              <span>Skin</span>
+              <input type="range" id="orgSkinOpacity" min="0.08" max="0.65" step="0.02" value="0.28" />
+              <span id="orgSkinOpacityVal" class="mono">28%</span>
+            </label>
+            <label class="org-env-toggle" title="Show internal skeleton and ribcage">
+              <input type="checkbox" id="orgShowSkeleton" checked /> Skeleton
+            </label>
+            <label class="org-env-toggle" title="Show internal visceral organs and brain">
+              <input type="checkbox" id="orgShowOrgans" checked /> Organs
+            </label>
+            <label class="org-env-toggle" title="Animate real-time heartbeat pulse and lung/ribcage breathing from computed HR and RR">
+              <input type="checkbox" id="orgLiveAnim" checked /> Live pulse
+            </label>
+          </div>
+          <div class="org-anat-legend" id="orgAnatomyLegend"></div>
         </div>
         <div class="org-chart-card">
           <div class="org-card-h" id="orgChartTitle">Body Mass Growth &amp; Aging Trajectory (0.5–30 mo, shaded ±1σ band)</div>
@@ -152,6 +174,15 @@
           <div class="org-card-h">Morphology &amp; Uncertainty (<span id="orgCoatText">C57BL/6J</span>)</div>
           <div id="orgMetricsTable" class="org-metrics-grid"></div>
           <div id="orgSignalsBar" class="org-signals-bar"></div>
+        </div>
+
+        <div class="org-phys-box" id="orgPhysBox">
+          <div class="org-card-h">
+            <span>Physiology &amp; Biomechanics</span>
+            <span class="chip" id="orgPhysScopeChip" style="margin-left:auto" title="Compartmental allometric &amp; rigid-body estimates">Allometric</span>
+          </div>
+          <div id="orgPhysGrid" class="org-phys-grid"></div>
+          <div id="orgPhysCaveat" class="org-phys-caveat muted small"></div>
         </div>
       </div>
     </div>

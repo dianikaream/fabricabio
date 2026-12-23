@@ -204,3 +204,25 @@ svg.spark{width:100%;height:46px}
 .org-ms-pill{font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid var(--border);color:var(--dim);background:var(--panel)}
 .org-ms-pill.reached{border-color:var(--accent);color:var(--text);background:var(--accent-dim)}
 .org-ls-saved{font-family:var(--mono);font-size:10px;word-break:break-all}
+
+/* 3D Anatomy X-Ray Controls & Physiology/Biomechanics Panel */
+.org-view-seg{display:inline-flex;border:1px solid var(--border2);border-radius:5px;overflow:hidden}
+.org-view-seg .seg.small{padding:2px 7px;font-size:11px;border:none;border-radius:0;background:var(--panel);color:var(--muted);cursor:pointer}
+.org-view-seg .seg.small.on{background:var(--accent-dim);color:var(--text);font-weight:600}
+.org-anat-bar{display:flex;align-items:center;gap:10px;padding:5px 8px;border-top:1px solid var(--border);background:rgba(15,20,26,0.92);flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.org-opacity-wrap{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text)}
+.org-opacity-wrap input[type=range]{width:74px;accent-color:var(--accent);padding:0;border:none;background:transparent}
+.org-anat-legend{display:flex;flex-wrap:wrap;gap:6px 10px;padding:5px 8px;border-top:1px solid var(--border);background:#0c1118;font-size:10.5px;color:var(--muted);font-family:var(--mono)}
+.org-anat-legend:empty{display:none}
+.org-leg-item{display:inline-flex;align-items:center;gap:4px}
+.org-leg-swatch{width:9px;height:9px;border-radius:2px;display:inline-block;border:1px solid rgba(255,255,255,0.22)}
+.org-phys-box{background:var(--elev);border:1px solid var(--border);border-radius:7px;padding:8px 10px}
+.org-phys-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+@media (max-width:680px){.org-phys-grid{grid-template-columns:1fr}}
+.org-phys-card{background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.org-phys-card-h{font-size:10.5px;font-weight:700;color:var(--accent);letter-spacing:0.02em;text-transform:uppercase;margin-bottom:2px}
+.org-phys-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:11px}
+.org-phys-k{color:var(--muted);font-size:10.5px}
+.org-phys-v{font-family:var(--mono);font-size:11px;color:var(--text);font-weight:600;text-align:right}
+.org-phys-std{font-weight:400;color:var(--dim);font-size:10px}
+.org-phys-caveat{margin-top:6px;font-size:10px;line-height:1.35;color:var(--dim);border-top:1px solid var(--border);padding-top:5px}

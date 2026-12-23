@@ -260,6 +260,18 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                         return self._json({"ok": True, "result": load_organism_lifespan_run(sim_id, ws.lifespan_dir)})
                     except (ValueError, FileNotFoundError) as error:
                         raise DesignError(str(error)) from None
+                if url.path == "/api/organism/lifespan/anatomy":
+                    from .organism_api import load_organism_lifespan_anatomy
+
+                    sim_id = query.get("id", "")
+                    frame_idx = int(query.get("frame", "0"))
+                    try:
+                        anat_res = load_organism_lifespan_anatomy(
+                            sim_id, frame_idx, ws.lifespan_dir
+                        )
+                        return self._json({"ok": True, "result": anat_res})
+                    except (ValueError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/organism/lifespan/export_obj":
                     from .organism_api import export_organism_lifespan_obj
 

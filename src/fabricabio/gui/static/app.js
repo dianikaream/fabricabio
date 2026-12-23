@@ -1055,6 +1055,16 @@ const ORG = {
   glLineProg: null,
   glChecked: false,
   renderMode: "init",
+  // Cutaway / X-Ray & live physiological animation state
+  viewMode: "surface",
+  skinOpacity: 0.28,
+  showSkeleton: true,
+  showOrgans: true,
+  liveAnim: true,
+  animRaf: null,
+  animStartMs: performance.now(),
+  lifespanAnatomyCache: {},
+  lifespanAnatomyPending: null,
   // Birth->Death lifespan playback state
   lifespan: null,
   lifespanFrame: 0,
@@ -1134,6 +1144,31 @@ async function initMouseOrganism() {
     };
     $("orgShowEnvelope").onchange = () => drawOrganism3D();
     $("orgShowSpine").onchange = () => drawOrganism3D();
+    document.querySelectorAll("[data-org-view]").forEach((btn) => {
+      btn.onclick = () => {
+        ORG.viewMode = btn.dataset.orgView || "surface";
+        document.querySelectorAll("[data-org-view]").forEach((b) => b.classList.toggle("on", b === btn));
+        _syncOrgAnimLoop();
+        if (ORG.lifespan && ORG.viewMode !== "surface") _ensureLifespanFrameAnatomy();
+        drawOrganism3D();
+      };
+    });
+    if ($("orgSkinOpacity")) {
+      $("orgSkinOpacity").oninput = () => {
+        ORG.skinOpacity = Number($("orgSkinOpacity").value);
+        if ($("orgSkinOpacityVal")) $("orgSkinOpacityVal").textContent = Math.round(ORG.skinOpacity * 100) + "%";
+        drawOrganism3D();
+      };
+    }
+    if ($("orgShowSkeleton")) {
+      $("orgShowSkeleton").onchange = () => { ORG.showSkeleton = $("orgShowSkeleton").checked; drawOrganism3D(); };
+    }
+    if ($("orgShowOrgans")) {
+      $("orgShowOrgans").onchange = () => { ORG.showOrgans = $("orgShowOrgans").checked; drawOrganism3D(); };
+    }
+    if ($("orgLiveAnim")) {
+      $("orgLiveAnim").onchange = () => { ORG.liveAnim = $("orgLiveAnim").checked; _syncOrgAnimLoop(); drawOrganism3D(); };
+    }
     $("orgCam34").onclick = () => { ORG.yaw = -0.58; ORG.pitch = 0.24; ORG.zoom = 1.0; drawOrganism3D(); };
     $("orgCamSide").onclick = () => { ORG.yaw = 0.0; ORG.pitch = 0.06; ORG.zoom = 1.0; drawOrganism3D(); };
     $("orgCamTop").onclick = () => { ORG.yaw = 0.0; ORG.pitch = 1.42; ORG.zoom = 1.0; drawOrganism3D(); };
@@ -1341,6 +1376,9 @@ function renderOrganismResult(res) {
   ).join("");
 
   drawGrowthChart(res.growth_curve || [], res.age_months, m.body_mass_g.mean, isRabbit);
+  renderOrganismPhysiology(res.physiology || null);
+  renderAnatomyLegend(res.anatomy || null);
+  _syncOrgAnimLoop();
   drawOrganism3D();
 }
 
@@ -1502,6 +1540,10 @@ function stopLifespanPlayback(exitMode) {
     if ($("orgLifespanPlayer")) $("orgLifespanPlayer").hidden = true;
     if ($("orgLifespanObjBtn")) $("orgLifespanObjBtn").disabled = true;
     if ($("orgLifespanChip")) { $("orgLifespanChip").textContent = "Idle"; $("orgLifespanChip").className = "chip"; }
+    if (ORG.result) {
+      renderOrganismPhysiology(ORG.result.physiology || null);
+      renderAnatomyLegend(ORG.result.anatomy || null);
+    }
     drawOrganism3D();
   }
 }
@@ -1555,6 +1597,8 @@ function renderLifespanFrame() {
       esc(ms.label) + "</span>"
     ).join("");
   }
+  if (fr.physiology) renderOrganismPhysiology(fr.physiology);
+  if (ORG.viewMode !== "surface") _ensureLifespanFrameAnatomy();
 
   drawOrganism3D();
 }
@@ -1640,7 +1684,7 @@ function _initOrgWebGL(cv) {
     const fsSrc =
       "precision mediump float;" +
       "varying vec3 vNorm; varying vec3 vCol; varying vec3 vWorld;" +
-      "uniform vec3 uEye; uniform float uShell;" +
+      "uniform vec3 uEye; uniform float uShell; uniform float uAlpha;" +
       "void main() {" +
       "  vec3 N = normalize(vNorm);" +
       "  if (!gl_FrontFacing) N = -N;" +
@@ -1664,7 +1708,9 @@ function _initOrgWebGL(cv) {
       "  vec3 amb = mix(vec3(0.18, 0.17, 0.20), vec3(0.32, 0.36, 0.42), hemi);" +
       "  vec3 lit = vCol * (amb + d1 * vec3(0.95, 0.92, 0.88) + d2 * vec3(0.28, 0.34, 0.44) + d3 * vec3(0.18, 0.24, 0.30));" +
       "  lit += vec3(spec) + fresnel * mix(vCol, vec3(0.82, 0.92, 0.98), 0.5) * 0.22;" +
-      "  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 1.0);" +
+      "  float outAlpha = uAlpha;" +
+      "  if (outAlpha < 0.99) { outAlpha = clamp(outAlpha + fresnel * 0.30, 0.06, 0.85); }" +
+      "  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), outAlpha);" +
       "}";
 
     const vs = _compileShader(gl, gl.VERTEX_SHADER, vsSrc);
@@ -1702,6 +1748,8 @@ function _getActiveMeshAndMeta() {
     const fr = sim.frames[idx];
     const kfIdx = fr.keyframe_index != null ? fr.keyframe_index : 0;
     const mesh = sim.keyframes[kfIdx] || sim.keyframes[0];
+    const cacheKey = sim.id + ":" + idx;
+    const cachedAnat = ORG.lifespanAnatomyCache[cacheKey] || null;
     return {
       isPlayback: true,
       speciesId: sim.species_id,
@@ -1711,6 +1759,8 @@ function _getActiveMeshAndMeta() {
       stageLabel: fr.stage_label,
       meshMean: mesh,
       meshEnv: null,
+      anatomy: cachedAnat,
+      physiology: fr.physiology || null,
       frame: fr,
       sim: sim,
     };
@@ -1726,6 +1776,8 @@ function _getActiveMeshAndMeta() {
     stageLabel: res.life_stage.replace(/_/g, " "),
     meshMean: res.mesh_mean || null,
     meshEnv: res.mesh_plus_1sigma || null,
+    anatomy: res.anatomy || null,
+    physiology: res.physiology || null,
     res: res,
   };
 }
@@ -1763,7 +1815,7 @@ function _projectWorld(mvp, W, H, pt) {
   };
 }
 
-function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell) {
+function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell, alpha, modelMat) {
   const posBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.positions), gl.STATIC_DRAW);
@@ -1789,13 +1841,16 @@ function _drawMeshGL(gl, prog, mesh, mvp, eye, isShell) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mesh.indices), gl.STATIC_DRAW);
 
-  const ident = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, mvp);
-  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uModel"), false, ident);
+  const model = modelMat || new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const effMVP = modelMat ? _mat4Mul(mvp, modelMat) : mvp;
+  const effAlpha = isShell ? 0.35 : (alpha != null ? alpha : 1.0);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, effMVP);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uModel"), false, model);
   gl.uniform3fv(gl.getUniformLocation(prog, "uEye"), new Float32Array(eye));
   gl.uniform1f(gl.getUniformLocation(prog, "uShell"), isShell ? 1.0 : 0.0);
+  gl.uniform1f(gl.getUniformLocation(prog, "uAlpha"), effAlpha);
 
-  if (isShell) {
+  if (isShell || effAlpha < 0.99) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -1839,6 +1894,200 @@ function _drawGroundGridGL(gl, lprog, cam) {
   gl.drawArrays(gl.LINES, 0, pts.length / 3);
   gl.disable(gl.BLEND);
   gl.deleteBuffer(buf);
+}
+
+
+function _scaleAroundPivotMat4(pivot, sx, sy, sz) {
+  const px = pivot[0], py = pivot[1], pz = pivot[2];
+  return new Float32Array([
+    sx, 0, 0, 0,
+    0, sy, 0, 0,
+    0, 0, sz, 0,
+    px * (1 - sx), py * (1 - sy), pz * (1 - sz), 1,
+  ]);
+}
+
+function _anatomyGroupModelMat(group, phys, nowMs) {
+  if (!ORG.liveAnim || !group || group.anim_role === "none" || !group.pivot) return null;
+  const tSec = (nowMs - ORG.animStartMs) / 1000.0;
+  if (group.anim_role === "heart") {
+    const hrBpm = (phys && phys.cardiovascular && phys.cardiovascular.heart_rate_bpm)
+      ? phys.cardiovascular.heart_rate_bpm.value : 300;
+    // Visually readable cardiac cycle (exact rate for rabbit ~3.4 Hz, gently scaled for ultra-fast mouse)
+    const freqHz = Math.min(4.2, hrBpm / 60.0);
+    const phase = (tSec * freqHz) % 1.0;
+    const beat = Math.pow(Math.max(0, Math.sin(phase * Math.PI)), 6) * 0.11 +
+                 Math.pow(Math.max(0, Math.sin(Math.max(0, phase - 0.22) * Math.PI)), 8) * 0.05;
+    const s = 1.0 + beat;
+    return _scaleAroundPivotMat4(group.pivot, s, s, s);
+  }
+  if (group.anim_role === "lungs") {
+    const rrBpm = (phys && phys.respiratory && phys.respiratory.respiratory_rate_bpm)
+      ? phys.respiratory.respiratory_rate_bpm.value : 60;
+    const freqHz = Math.min(2.2, rrBpm / 60.0);
+    const breath = 0.5 + 0.5 * Math.sin(2.0 * Math.PI * freqHz * tSec);
+    const sy = 1.0 + 0.055 * breath;
+    const sz = 1.0 + 0.065 * breath;
+    return _scaleAroundPivotMat4(group.pivot, 1.0 + 0.02 * breath, sy, sz);
+  }
+  return null;
+}
+
+function _drawAnatomyGroupGL(gl, prog, group, mvp, eye, phys, nowMs) {
+  if (!group || !group.verts || !group.verts.length || !group.tris || !group.tris.length) return;
+  const nVerts = group.verts.length / 3;
+  const colArr = new Float32Array(nVerts * 3);
+  const c = group.color || [0.85, 0.85, 0.85];
+  for (let i = 0; i < nVerts; i++) {
+    colArr[i * 3] = c[0];
+    colArr[i * 3 + 1] = c[1];
+    colArr[i * 3 + 2] = c[2];
+  }
+  const pseudoMesh = {
+    positions: group.verts,
+    normals: group.normals,
+    colors: colArr,
+    indices: group.tris,
+  };
+  const modelMat = _anatomyGroupModelMat(group, phys, nowMs);
+  _drawMeshGL(gl, prog, pseudoMesh, mvp, eye, false, 1.0, modelMat);
+}
+
+function _syncOrgAnimLoop() {
+  const shouldRun = ORG.viewMode !== "surface" && ORG.liveAnim;
+  if (!shouldRun) {
+    if (ORG.animRaf) { cancelAnimationFrame(ORG.animRaf); ORG.animRaf = null; }
+    return;
+  }
+  if (ORG.animRaf) return;
+  const step = () => {
+    ORG.animRaf = null;
+    if (ORG.viewMode === "surface" || !ORG.liveAnim) return;
+    const scaleView = $("scaleView");
+    if (scaleView && !scaleView.hidden) {
+      drawOrganism3D();
+    }
+    ORG.animRaf = requestAnimationFrame(step);
+  };
+  ORG.animRaf = requestAnimationFrame(step);
+}
+
+async function _ensureLifespanFrameAnatomy() {
+  const sim = ORG.lifespan;
+  if (!sim || !sim.id) return;
+  const idx = Math.max(0, Math.min((sim.frames || []).length - 1, ORG.lifespanFrame));
+  const key = sim.id + ":" + idx;
+  if (ORG.lifespanAnatomyCache[key]) {
+    renderAnatomyLegend(ORG.lifespanAnatomyCache[key]);
+    return;
+  }
+  if (ORG.lifespanAnatomyPending === key) return;
+  ORG.lifespanAnatomyPending = key;
+  try {
+    const r = await api("/api/organism/lifespan/anatomy?id=" + encodeURIComponent(sim.id) + "&frame=" + idx);
+    if (r && r.result && r.result.anatomy) {
+      ORG.lifespanAnatomyCache[key] = r.result.anatomy;
+      if (ORG.lifespan && ORG.lifespan.id === sim.id && ORG.lifespanFrame === idx) {
+        renderAnatomyLegend(r.result.anatomy);
+        drawOrganism3D();
+      }
+    }
+  } catch (_e) {
+    // Non-fatal: fallback gracefully without internal meshes for older/unsaved runs
+  } finally {
+    if (ORG.lifespanAnatomyPending === key) ORG.lifespanAnatomyPending = null;
+  }
+}
+
+function renderAnatomyLegend(anatomy) {
+  const el = $("orgAnatomyLegend");
+  if (!el) return;
+  if (!anatomy || !anatomy.groups || !anatomy.groups.length) {
+    el.innerHTML = "";
+    return;
+  }
+  const fmtMass = (g) => g >= 10 ? g.toFixed(1) + "g" : (g >= 1 ? g.toFixed(2) + "g" : g.toFixed(3) + "g");
+  el.innerHTML = anatomy.groups.map((g) => {
+    const c = g.color || [0.8, 0.8, 0.8];
+    const rgb = "rgb(" + Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," + Math.round(c[2] * 255) + ")";
+    return '<span class="org-leg-item" title="' + esc(g.label) + ': ' + fmtMass(g.mass_g) + ' (' + g.volume_cm3.toFixed(2) + ' cm³)">' +
+      '<span class="org-leg-swatch" style="background:' + rgb + '"></span>' +
+      '<span>' + esc(g.label) + ' ' + fmtMass(g.mass_g) + '</span></span>';
+  }).join("");
+}
+
+function renderOrganismPhysiology(phys) {
+  const grid = $("orgPhysGrid");
+  const cav = $("orgPhysCaveat");
+  if (!grid) return;
+  if (!phys) {
+    grid.innerHTML = '<div class="muted small">Run organism model to compute physiology &amp; biomechanics.</div>';
+    if (cav) cav.textContent = "";
+    return;
+  }
+  const fmt = (obj, d) => {
+    if (!obj) return "—";
+    const v = Number(obj.value);
+    const s = Number(obj.std);
+    const dig = d != null ? d : (Math.abs(v) >= 100 ? 0 : (Math.abs(v) >= 10 ? 1 : 2));
+    return v.toFixed(dig) + ' <span class="org-phys-std">±' + s.toFixed(dig) + ' ' + esc(obj.units || "") + '</span>';
+  };
+  const cv = phys.cardiovascular || {};
+  const rp = phys.respiratory || {};
+  const th = phys.thermoregulation || {};
+  const bm = phys.biomechanics || {};
+  const seg = bm.segments_mm || {};
+
+  const cards = [
+    {
+      title: "Cardiovascular",
+      rows: [
+        ["Resting HR", fmt(cv.heart_rate_bpm, 0)],
+        ["Stroke vol.", fmt(cv.stroke_volume_ml, cv.stroke_volume_ml && cv.stroke_volume_ml.value < 0.5 ? 3 : 2)],
+        ["Cardiac output", fmt(cv.cardiac_output_ml_min, 1)],
+        ["Blood vol.", fmt(cv.blood_volume_ml, 1)],
+      ],
+    },
+    {
+      title: "Respiratory",
+      rows: [
+        ["Resp. rate", fmt(rp.respiratory_rate_bpm, 0)],
+        ["Tidal vol.", fmt(rp.tidal_volume_ml, rp.tidal_volume_ml && rp.tidal_volume_ml.value < 1 ? 3 : 1)],
+        ["Minute vent.", fmt(rp.minute_ventilation_ml_min, 1)],
+        ["Resting VO₂", fmt(rp.o2_consumption_ml_min, 2)],
+      ],
+    },
+    {
+      title: "Thermoregulation",
+      rows: [
+        ["BMR / Active", (th.bmr_watts ? th.bmr_watts.value.toFixed(3) : "—") + " / " + (th.active_metabolic_rate_watts ? th.active_metabolic_rate_watts.value.toFixed(2) + " W" : "—")],
+        ["Body SA (" + (th.bsa_source === "3d_mesh" ? "3D" : "Meeh") + ")", fmt(th.body_surface_area_cm2, 1)],
+        ["SA : Vol", fmt(th.surface_area_to_volume_per_cm, 2)],
+        ["Coat insul.", fmt(th.coat_insulation_index, 2)],
+        ["Ear radiator", (th.ear_surface_area_cm2 ? th.ear_surface_area_cm2.value.toFixed(1) + " cm²" : "—") + " (" + ((th.ear_surface_area_fraction || 0) * 100).toFixed(1) + "%)"],
+      ],
+    },
+    {
+      title: "Biomechanics",
+      rows: [
+        ["Hindlimb PCSA", fmt(bm.hindlimb_pcsa_cm2, 2)],
+        ["Peak force", fmt(bm.peak_isometric_force_n, 1)],
+        ["Peak GRF", (bm.peak_ground_reaction_force_n ? bm.peak_ground_reaction_force_n.value.toFixed(1) + " N" : "—") + " (" + (bm.peak_grf_body_weights ? bm.peak_grf_body_weights.value.toFixed(1) + "×BW" : "—") + ")"],
+        ["Jump / Takeoff", (bm.estimated_jump_height_cm ? bm.estimated_jump_height_cm.value.toFixed(1) + " cm" : "—") + " · " + (bm.takeoff_velocity_m_s ? bm.takeoff_velocity_m_s.value.toFixed(2) + " m/s" : "—")],
+        ["Bone safety", fmt(bm.skeletal_safety_factor, 2)],
+        ["Femur / Tibia", (seg.femur != null ? seg.femur.toFixed(1) : "—") + " / " + (seg.tibia != null ? seg.tibia.toFixed(1) : "—") + " mm"],
+      ],
+    },
+  ];
+
+  grid.innerHTML = cards.map((card) =>
+    '<div class="org-phys-card"><div class="org-phys-card-h">' + esc(card.title) + '</div>' +
+    card.rows.map(([k, v]) =>
+      '<div class="org-phys-row"><span class="org-phys-k">' + esc(k) + '</span><span class="org-phys-v">' + v + '</span></div>'
+    ).join("") +
+    '</div>'
+  ).join("");
+  if (cav) cav.textContent = phys.scope_caveat || "";
 }
 
 function _renderMesh2DFallback(cv, mesh, meshEnv, cam, showEnv) {
@@ -1927,9 +2176,29 @@ function drawOrganism3D() {
     _drawGroundGridGL(gl, ORG.glLineProg, cam);
 
     gl.useProgram(ORG.glProg);
-    _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false);
-    if (showEnv && active.meshEnv) {
-      _drawMeshGL(gl, ORG.glProg, active.meshEnv, cam.mvp, cam.eye, true);
+    const nowMs = performance.now();
+    const viewMode = ORG.viewMode || "surface";
+    const showInternal = viewMode !== "surface" && active.anatomy && active.anatomy.groups;
+
+    // 1. Opaque internal skeleton & organs first (depth-tested)
+    if (showInternal) {
+      for (const g of active.anatomy.groups) {
+        if (g.category === "skeleton" && !ORG.showSkeleton) continue;
+        if (g.category === "organ" && !ORG.showOrgans) continue;
+        _drawAnatomyGroupGL(gl, ORG.glProg, g, cam.mvp, cam.eye, active.physiology, nowMs);
+      }
+    }
+
+    // 2. Outer skin mesh: opaque in Surface mode, translucent alpha-blended in X-Ray mode, hidden in Organs mode
+    if (viewMode === "surface") {
+      _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, 1.0);
+    } else if (viewMode === "xray") {
+      _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, ORG.skinOpacity);
+    }
+
+    // 3. Optional +1 sigma uncertainty envelope shell
+    if (showEnv && active.meshEnv && viewMode !== "organs") {
+      _drawMeshGL(gl, ORG.glProg, active.meshEnv, cam.mvp, cam.eye, true, 0.35);
     }
   } else {
     _renderMesh2DFallback(cv, mesh, active.meshEnv, cam, showEnv);

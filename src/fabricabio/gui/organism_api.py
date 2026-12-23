@@ -24,7 +24,9 @@ from ..features.organism import (
     build_organism_signals,
     compute_mouse_morphology,
 )
+from ..features.organism_anatomy import build_organism_anatomy
 from ..features.organism_lifespan import (
+    build_lifespan_frame_anatomy,
     export_lifespan_frame_obj,
     list_lifespan_simulations,
     load_lifespan_simulation,
@@ -32,6 +34,10 @@ from ..features.organism_lifespan import (
     simulate_organism_lifespan,
 )
 from ..features.organism_mesh import build_organism_mesh
+from ..features.organism_physiology import (
+    build_physiology_signals,
+    compute_organism_physiology,
+)
 from ..features.organism_rabbit import (
     RABBIT_DEFAULT_AGE_MONTHS,
     RABBIT_DEFAULT_MC_SAMPLES,
@@ -178,10 +184,31 @@ def run_organism_query(
         )
         signals = build_rabbit_organism_signals(data, source="scale/organism")
         payload = data.to_dict()
-        payload["uncertainty_signals"] = [s.to_dict() for s in signals]
-        if include_mesh:
-            payload["mesh_mean"] = build_organism_mesh(data.geometry_mean, detail=mesh_detail).to_dict()
+        mesh_mean_obj = (
+            build_organism_mesh(data.geometry_mean, detail=mesh_detail) if include_mesh else None
+        )
+        phys = compute_organism_physiology(
+            data.geometry_mean,
+            species_id="rabbit",
+            age_months=data.age_months,
+            sex=data.sex,
+            environment=data.environment,
+            genotype=data.genotype_dict(),
+            adiposity_fraction=data.adiposity_fraction.mean,
+            body_mass_std_g=data.body_mass_g.std,
+            mesh_surface_area_mm2=(
+                mesh_mean_obj.surface_area_mm2() if mesh_mean_obj is not None else None
+            ),
+        )
+        phys_signals = build_physiology_signals(phys, source="scale/organism/physiology")
+        all_signals = [*signals, *phys_signals]
+        payload["uncertainty_signals"] = [s.to_dict() for s in all_signals]
+        payload["physiology"] = phys.to_dict()
+        if include_mesh and mesh_mean_obj is not None:
+            payload["mesh_mean"] = mesh_mean_obj.to_dict()
             payload["mesh_plus_1sigma"] = build_organism_mesh(data.geometry_plus_1sigma, detail="medium").to_dict()
+            anat = build_organism_anatomy(data.geometry_mean, phys, detail=mesh_detail)
+            payload["anatomy"] = anat.to_dict()
         return payload
 
     sex = str(params.get("sex", "male"))
@@ -202,10 +229,31 @@ def run_organism_query(
     signals = build_organism_signals(data, source="scale/organism")
     payload = data.to_dict()
     payload["species_id"] = "mouse"
-    payload["uncertainty_signals"] = [s.to_dict() for s in signals]
-    if include_mesh:
-        payload["mesh_mean"] = build_organism_mesh(data.geometry_mean, detail=mesh_detail).to_dict()
+    mesh_mean_obj = (
+        build_organism_mesh(data.geometry_mean, detail=mesh_detail) if include_mesh else None
+    )
+    phys = compute_organism_physiology(
+        data.geometry_mean,
+        species_id="mouse",
+        age_months=data.age_months,
+        sex=data.sex,
+        environment=data.environment,
+        genotype=data.genotype_dict(),
+        adiposity_fraction=data.adiposity_fraction.mean,
+        body_mass_std_g=data.body_mass_g.std,
+        mesh_surface_area_mm2=(
+            mesh_mean_obj.surface_area_mm2() if mesh_mean_obj is not None else None
+        ),
+    )
+    phys_signals = build_physiology_signals(phys, source="scale/organism/physiology")
+    all_signals = [*signals, *phys_signals]
+    payload["uncertainty_signals"] = [s.to_dict() for s in all_signals]
+    payload["physiology"] = phys.to_dict()
+    if include_mesh and mesh_mean_obj is not None:
+        payload["mesh_mean"] = mesh_mean_obj.to_dict()
         payload["mesh_plus_1sigma"] = build_organism_mesh(data.geometry_plus_1sigma, detail="medium").to_dict()
+        anat = build_organism_anatomy(data.geometry_mean, phys, detail=mesh_detail)
+        payload["anatomy"] = anat.to_dict()
     return payload
 
 
@@ -280,3 +328,9 @@ def export_organism_lifespan_obj(sim_id: str, frame_index: int, save_dir: Path) 
     obj_text = export_lifespan_frame_obj(res, frame_index)
     filename = f"{res.id}_frame{int(frame_index)}.obj"
     return filename, obj_text
+
+
+def load_organism_lifespan_anatomy(sim_id: str, frame_index: int, save_dir: Path) -> dict[str, Any]:
+    p = _safe_sim_path(save_dir, sim_id)
+    res = load_lifespan_simulation(p)
+    return build_lifespan_frame_anatomy(res, frame_index, detail="medium")
