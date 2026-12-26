@@ -291,6 +291,184 @@
       </div>
       <div class="onc-caveat muted small" id="oncCaveat"></div>
     </section>
+
+    <section class="onc-panel tsol-panel" id="tsolPanel" aria-label="Translational and Systems Oncology Lab">
+      <div class="org-card-h onc-head">
+        <span>Translational &amp; Systems Oncology Lab <span class="muted small">· Synergy, SL, Mutations, Omics, Plasticity, ddG &amp; Interop</span></span>
+        <span class="chip" id="tsolStatusChip" style="margin-left:auto">Ready</span>
+      </div>
+      <div class="tsol-tabs" role="tablist">
+        <button class="tsol-tab active" data-tsol-tab="synergy" role="tab">Synergy &amp; SL</button>
+        <button class="tsol-tab" data-tsol-tab="mutations" role="tab">Mutations &amp; Omics</button>
+        <button class="tsol-tab" data-tsol-tab="plasticity" role="tab">Plasticity</button>
+        <button class="tsol-tab" data-tsol-tab="ddg" role="tab">ddG → Phenotype &amp; Interop</button>
+        <button class="tsol-tab" data-tsol-tab="audit" role="tab">APL Audit</button>
+      </div>
+
+      <!-- Sub-tab 1: Synergy & Synthetic Lethality -->
+      <div class="tsol-pane" id="tsolPane-synergy">
+        <div class="onc-controls">
+          <label>Cancer Preset
+            <select id="tsolSynCancer">
+              <option value="dlbcl_ezh2_bcl2">DLBCL (EZH2 / BCL-2)</option>
+              <option value="nsclc_egfr">NSCLC (EGFR)</option>
+              <option value="melanoma_braf">Melanoma (BRAF V600E)</option>
+              <option value="gi_kras_g12c">Pancreatic / GI (KRAS G12C)</option>
+            </select>
+          </label>
+          <label>Drug A
+            <select id="tsolSynDrugA">
+              <option value="bcl2_inhibitor">BCL-2 inhibitor</option>
+              <option value="egfr_tki">EGFR TKI</option>
+              <option value="braf_inhibitor">BRAF inhibitor</option>
+              <option value="kras_g12c_inhibitor">KRAS G12C inhibitor</option>
+              <option value="ezh2_inhibitor">EZH2 inhibitor</option>
+              <option value="cytotoxic_chemo">Cytotoxic chemo</option>
+            </select>
+          </label>
+          <label>Drug B
+            <select id="tsolSynDrugB">
+              <option value="ezh2_inhibitor">EZH2 inhibitor</option>
+              <option value="egfr_tki">EGFR TKI</option>
+              <option value="bcl2_inhibitor">BCL-2 inhibitor</option>
+              <option value="braf_inhibitor">BRAF inhibitor</option>
+              <option value="kras_g12c_inhibitor">KRAS G12C inhibitor</option>
+              <option value="cytotoxic_chemo">Cytotoxic chemo</option>
+            </select>
+          </label>
+          <label>SL Mode
+            <select id="tsolSlMode">
+              <option value="curated_panel">Curated Oncology SL Panel</option>
+              <option value="logical_network">APL Logical Double-KO Scan</option>
+            </select>
+          </label>
+          <button class="btn primary small" id="tsolRunSynergyBtn">Run Synergy &amp; SL</button>
+        </div>
+        <div class="onc-charts">
+          <div class="onc-chart-card">
+            <div class="org-card-h">Pairwise Synergy Matrix (Bliss / Loewe / HSA)</div>
+            <div id="tsolSynergyOut" class="onc-chart"><div class="muted small">Click "Run Synergy &amp; SL" to compute 2D dose-grid Bliss, Loewe, and HSA synergy scores.</div></div>
+          </div>
+          <div class="onc-chart-card">
+            <div class="org-card-h">Synthetic-Lethality Ranking (S_AB = V_AB − V_A·V_B)</div>
+            <div id="tsolSlOut" class="onc-chart"><div class="muted small">Ranked double-knockout and pathway synthetic-lethality dependencies.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 2: Mutation-Family Sweeps & Omics Personalization -->
+      <div class="tsol-pane" id="tsolPane-mutations" hidden>
+        <div class="onc-controls">
+          <label>Mutation Family
+            <select id="tsolMutFamily">
+              <option value="EGFR">EGFR Family (WT, ex19del, L858R, T790M, C797S, ex20ins)</option>
+              <option value="KRAS">KRAS Family (WT, G12C, G12D, G12V, G13D, Q61H)</option>
+            </select>
+          </label>
+          <button class="btn primary small" id="tsolRunMutBtn">Run Mutation Sweep</button>
+          <label>Patient / Organoid Cohort
+            <select id="tsolOmicsCohort">
+              <option value="pdac_kras_g12d">PDAC Organoid (KRAS G12D + TP53 LoF)</option>
+              <option value="breast_hr_pos_her2_neg">HR+/HER2- Breast Organoid (CDK4/6i-resistant)</option>
+              <option value="melanoma_braf_v600e">Melanoma Patient (BRAF V600E + PTEN loss)</option>
+              <option value="tp53_intact_responder">TP53-Intact Sensitive Organoid</option>
+              <option value="apl_ra_resistant">APL Patient (PLZF::RARA, high EZH2/MYC)</option>
+            </select>
+          </label>
+          <button class="btn small" id="tsolRunOmicsBtn">Personalize Omics</button>
+        </div>
+        <div class="onc-charts">
+          <div class="onc-chart-card">
+            <div class="org-card-h">Mutation-Family × Multi-Drug RECIST Matrix</div>
+            <div id="tsolMutOut" class="onc-chart"><div class="muted small">Run a mutation-family sweep to compare EC50 shifts, PFS, and RECIST categories.</div></div>
+          </div>
+          <div class="onc-chart-card">
+            <div class="org-card-h">PROFILE-Style Multi-Omics Personalization</div>
+            <div id="tsolOmicsOut" class="onc-chart"><div class="muted small">Maps RNA-seq z-scores to logical-network transition rates &amp; somatic driver clamps.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 3: Adaptive Resistance & Single-Cell Plasticity -->
+      <div class="tsol-pane" id="tsolPane-plasticity" hidden>
+        <div class="onc-controls">
+          <label>Drug
+            <select id="tsolPlasDrug">
+              <option value="braf_inhibitor">BRAF / RAF-MEK Inhibitor</option>
+              <option value="egfr_tki">EGFR TKI</option>
+              <option value="kras_g12c_inhibitor">KRAS G12C Inhibitor</option>
+              <option value="bcl2_inhibitor">BCL-2 Inhibitor</option>
+            </select>
+          </label>
+          <label>Single Cells (N)
+            <input type="number" id="tsolPlasCells" min="100" max="500" step="50" value="250" />
+          </label>
+          <label>Plasticity Rate
+            <input type="number" id="tsolPlasRate" min="0.01" max="0.4" step="0.01" value="0.08" />
+          </label>
+          <label>Noise σ
+            <input type="number" id="tsolPlasNoise" min="0.1" max="1.0" step="0.05" value="0.45" />
+          </label>
+          <button class="btn primary small" id="tsolRunPlasBtn">Simulate Plasticity</button>
+        </div>
+        <div class="onc-kpis" id="tsolPlasKpis"></div>
+        <div class="onc-charts">
+          <div class="onc-chart-card">
+            <div class="org-card-h">Single-Cell State Fractions (Sensitive ↔ DTP ↔ Adapted)</div>
+            <div id="tsolPlasTraj" class="onc-chart"><div class="muted small">Run simulation to inspect state trajectories and persister escape.</div></div>
+          </div>
+          <div class="onc-chart-card">
+            <div class="org-card-h">Naive vs Adapted Dose-Response &amp; Tolerance Distribution</div>
+            <div id="tsolPlasDr" class="onc-chart"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 4: Cross-Scale ddG -> Phenotype & SBML/MaBoSS Interop -->
+      <div class="tsol-pane" id="tsolPane-ddg" hidden>
+        <div class="onc-controls">
+          <label>ΔΔG (kcal/mol)
+            <input type="number" id="tsolDdgVal" min="-4" max="6" step="0.2" value="1.6" />
+          </label>
+          <label>σ_ΔΔG (kcal/mol)
+            <input type="number" id="tsolDdgSig" min="0" max="3" step="0.1" value="0.6" />
+          </label>
+          <label>Draws (K)
+            <input type="number" id="tsolDdgDraws" min="20" max="200" step="20" value="60" />
+          </label>
+          <button class="btn primary small" id="tsolRunDdgBtn">Propagate ddG → Phenotype</button>
+          <label>Interop Format
+            <select id="tsolInteropFmt">
+              <option value="sbml">SBML-qual (.sbml)</option>
+              <option value="maboss">MaBoSS (.bnd + .cfg)</option>
+              <option value="zginml">GINsim (.zginml)</option>
+            </select>
+          </label>
+          <button class="btn small" id="tsolExportBtn">Export APL Model</button>
+          <button class="btn small" id="tsolImportBtn">Round-Trip Import</button>
+        </div>
+        <div class="onc-charts">
+          <div class="onc-chart-card">
+            <div class="org-card-h">Cross-Scale Tumor Volume 5–95% Uncertainty Band &amp; RECIST Odds</div>
+            <div id="tsolDdgOut" class="onc-chart"><div class="muted small">Propagates binding ΔΔG ± σ via Boltzmann Kd shift into ODE PK/PD and Cell-scale logical fates.</div></div>
+          </div>
+          <div class="onc-chart-card">
+            <div class="org-card-h">SBML-qual / MaBoSS / GINsim Interop Console</div>
+            <textarea id="tsolInteropText" class="tsol-textarea" rows="8" placeholder="Exported SBML-qual or MaBoSS .bnd text appears here, or paste a model to import and compute exact attractors..."></textarea>
+            <div id="tsolInteropOut" class="muted small" style="margin-top:6px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 5: APL / EZH2 Benchmark Audit (E2F1 / SPI1) -->
+      <div class="tsol-pane" id="tsolPane-audit" hidden>
+        <div class="onc-controls">
+          <button class="btn primary small" id="tsolRunAuditBtn">Run APL / EZH2 Benchmark Audit</button>
+          <span class="muted small">Audits Sánchez-Villanueva et al. (2025) PLZF::RARA RA=2 single-mutant scan (exclusive vs published marginal protocol).</span>
+        </div>
+        <div id="tsolAuditOut" class="onc-chart-card"><div class="muted small">Click "Run APL / EZH2 Benchmark Audit" to inspect exact fixed points, hybrid states, and 3/3 + 10/10 protocol reconciliation.</div></div>
+      </div>
+    </section>
   </div>
 
   <div class="panel apl-panel" id="aplLogicalPanel">

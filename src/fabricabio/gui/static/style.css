@@ -321,3 +321,18 @@ svg.spark{width:100%;height:46px}
 .onc-lesion-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11.5px}
 .onc-day-wrap{display:flex;align-items:center;gap:6px}
 .onc-day-wrap input{width:220px}
+
+/* Translational & Systems Oncology Lab */
+.tsol-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:6px}
+.tsol-tab{background:var(--elev);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:4px 10px;font-size:11.5px;cursor:pointer;transition:all .12s}
+.tsol-tab:hover{color:var(--text);border-color:var(--border2)}
+.tsol-tab.active{background:rgba(63,193,176,.2);color:#eafffc;border-color:#3fc1b0;font-weight:600}
+.tsol-pane{display:flex;flex-direction:column;gap:8px}
+.tsol-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px}
+.tsol-table th,.tsol-table td{padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.07);text-align:left}
+.tsol-table th{color:var(--muted);font-weight:600}
+.tsol-textarea{width:100%;background:#0a0e13;color:#c9d7e3;border:1px solid var(--border);border-radius:5px;padding:6px;font-family:var(--mono);font-size:10.5px;resize:vertical}
+.tsol-badge{display:inline-block;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:600}
+.tsol-badge.ok{background:rgba(80,200,120,.2);color:#8ff0b0;border:1px solid #50c878}
+.tsol-badge.warn{background:rgba(240,192,96,.2);color:#f0c060;border:1px solid #c8a050}
+.tsol-badge.bad{background:rgba(230,90,90,.2);color:#ff9a9a;border:1px solid #d06060}

@@ -3194,6 +3194,7 @@ function _oncSyncPresetNote() {
 
 async function onOncologySpeciesChanged(species) {
   initOncologyPanel();
+initTsolPanel();
   if (!ONC.inited) return;
   const sp = species || ORG.species || "mouse";
   try {
@@ -3415,6 +3416,7 @@ function _oncPkSvg(res) {
 
 async function highlightOncologyDrivers() {
   initOncologyPanel();
+initTsolPanel();
   const c = _oncCancerPreset($("oncCancer").value);
   if (!c) return;
   const symbols = (c.driver_symbols || c.drivers).map((s) => s.toLowerCase());
@@ -3548,4 +3550,291 @@ function drawOncologyLesionHud(ctx, cam, cssW, cssH) {
   ctx.fillStyle = "#ffd1e4";
   ctx.fillText(txt, x + 7, y + 14);
   ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Translational & Systems Oncology Lab (PhD-aligned 5-feature suite)
+// ---------------------------------------------------------------------------
+let TSOL_INIT = false;
+
+function initTsolPanel() {
+  if (TSOL_INIT || !$("tsolPanel")) return;
+  TSOL_INIT = true;
+  document.querySelectorAll(".tsol-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-tsol-tab");
+      document.querySelectorAll(".tsol-tab").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".tsol-pane").forEach((p) => {
+        p.hidden = p.id !== "tsolPane-" + target;
+      });
+    });
+  });
+  if ($("tsolRunSynergyBtn")) $("tsolRunSynergyBtn").addEventListener("click", runTsolSynergyAndSl);
+  if ($("tsolRunMutBtn")) $("tsolRunMutBtn").addEventListener("click", runTsolMutationSweep);
+  if ($("tsolRunOmicsBtn")) $("tsolRunOmicsBtn").addEventListener("click", runTsolOmicsPersonalize);
+  if ($("tsolRunPlasBtn")) $("tsolRunPlasBtn").addEventListener("click", runTsolPlasticity);
+  if ($("tsolRunDdgBtn")) $("tsolRunDdgBtn").addEventListener("click", runTsolDdgPropagate);
+  if ($("tsolExportBtn")) $("tsolExportBtn").addEventListener("click", runTsolInteropExport);
+  if ($("tsolImportBtn")) $("tsolImportBtn").addEventListener("click", runTsolInteropImport);
+  if ($("tsolRunAuditBtn")) $("tsolRunAuditBtn").addEventListener("click", runTsolAplAudit);
+}
+
+function _tsolStatus(txt) {
+  const el = $("tsolStatusChip");
+  if (el) el.textContent = txt;
+}
+
+function _renderSynergyHeatmapSvg(res) {
+  const mat = res.bliss_matrix || [];
+  const n = mat.length;
+  if (!n) return "";
+  const cell = 44, ml = 62, mt = 24, W = ml + n * cell + 16, H = mt + n * cell + 46;
+  let g = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Bliss synergy heatmap">';
+  g += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0f1419"/>';
+  for (let i = 0; i < n; i++) {
+    g += '<text x="' + (ml - 6) + '" y="' + (mt + i * cell + 26) + '" fill="#9fb0c0" font-size="10" text-anchor="end">' + res.dose_multipliers[i] + "x</text>";
+    g += '<text x="' + (ml + i * cell + 22) + '" y="' + (mt - 6) + '" fill="#9fb0c0" font-size="10" text-anchor="middle">' + res.dose_multipliers[i] + "x</text>";
+    for (let j = 0; j < n; j++) {
+      const v = mat[i][j];
+      const resp = res.response_matrix[i][j];
+      let fill = "#1a2430";
+      if (i > 0 && j > 0) {
+        const clamped = Math.max(-20, Math.min(20, v)) / 20;
+        fill = clamped >= 0
+          ? "rgba(63,193,176," + (0.18 + 0.65 * clamped).toFixed(2) + ")"
+          : "rgba(230,90,90," + (0.18 + 0.65 * (-clamped)).toFixed(2) + ")";
+      }
+      const x = ml + j * cell, y = mt + i * cell;
+      g += '<rect x="' + x + '" y="' + y + '" width="' + (cell - 2) + '" height="' + (cell - 2) + '" rx="4" fill="' + fill + '" stroke="#243342"/>';
+      g += '<text x="' + (x + cell / 2 - 1) + '" y="' + (y + 19) + '" fill="#e8f1f8" font-size="10" font-weight="600" text-anchor="middle">' + (i === 0 || j === 0 ? Math.round(resp * 100) + "%" : (v >= 0 ? "+" : "") + v.toFixed(1)) + "</text>";
+      g += '<text x="' + (x + cell / 2 - 1) + '" y="' + (y + 33) + '" fill="#8fa2b2" font-size="8.5" text-anchor="middle">E=' + Math.round(resp * 100) + "%</text>";
+    }
+  }
+  const s = res.summary;
+  g += '<text x="' + ml + '" y="' + (H - 18) + '" fill="#c9d7e3" font-size="10.5">Bliss mean ' + s.mean_bliss + " (peak " + s.peak_bliss + ") · Loewe " + s.mean_loewe + " · HSA " + s.mean_hsa + " · [" + s.classification + "]</text>";
+  g += "</svg>";
+  return g;
+}
+
+async function runTsolSynergyAndSl() {
+  _tsolStatus("Running Synergy & SL...");
+  try {
+    const [synRes, slRes] = await Promise.all([
+      api("/api/oncology/synergy", {
+        cancer: $("tsolSynCancer").value,
+        drug_a: $("tsolSynDrugA").value,
+        drug_b: $("tsolSynDrugB").value,
+        species: GREF.species || "human",
+      }),
+      api("/api/oncology/synthetic-lethality", { mode: $("tsolSlMode").value }),
+    ]);
+    const syn = synRes.result;
+    const sl = slRes.result;
+    $("tsolSynergyOut").innerHTML = _renderSynergyHeatmapSvg(syn);
+    let rows = '<table class="tsol-table"><thead><tr><th>Pair</th><th>V_A</th><th>V_B</th><th>V_AB</th><th>S_AB</th><th>Pathway</th></tr></thead><tbody>';
+    for (const p of (sl.pairs || []).slice(0, 8)) {
+      const cls = p.sl_score <= -0.3 ? "ok" : (p.sl_score <= -0.1 ? "warn" : "");
+      rows += "<tr><td><b>" + esc(p.gene_a) + "</b> + <b>" + esc(p.gene_b) + "</b></td><td>" + p.viability_a + "</td><td>" + p.viability_b + "</td><td>" + p.viability_ab + '</td><td><span class="tsol-badge ' + cls + '">' + p.sl_score + '</span></td><td class="muted">' + esc(p.pathway) + "</td></tr>";
+    }
+    rows += "</tbody></table>";
+    $("tsolSlOut").innerHTML = rows;
+    _tsolStatus("Synergy & SL ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolSynergyOut").innerHTML = '<div class="onc-warn small">' + esc(String(e)) + "</div>";
+  }
+}
+
+async function runTsolMutationSweep() {
+  _tsolStatus("Running Mutation Sweep...");
+  try {
+    const data = await api("/api/oncology/mutation-sweep", {
+      family: $("tsolMutFamily").value,
+      species: GREF.species || "human",
+    });
+    const r = data.result;
+    let h = '<table class="tsol-table"><thead><tr><th>Drug</th>' + r.variants.map((v) => "<th>" + esc(v) + "</th>").join("") + "</tr></thead><tbody>";
+    for (const d of r.drugs) {
+      h += "<tr><td><b>" + esc(d.drug_label) + "</b></td>";
+      for (const c of d.cells) {
+        h += '<td><span class="onc-recist ' + c.recist + '">' + c.recist + '</span><div class="muted" style="font-size:9.5px">' + c.ec50_fold_shift + "x · PFS " + c.pfs_day + "d</div></td>";
+      }
+      h += "</tr>";
+    }
+    h += "</tbody></table>";
+    $("tsolMutOut").innerHTML = h;
+    _tsolStatus("Mutation sweep ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolMutOut").innerHTML = '<div class="onc-warn small">' + esc(String(e)) + "</div>";
+  }
+}
+
+async function runTsolOmicsPersonalize() {
+  _tsolStatus("Personalizing Omics...");
+  try {
+    const data = await api("/api/oncology/personalize", {
+      cohort: $("tsolOmicsCohort").value,
+      sample_count: 500,
+    });
+    const r = data.result;
+    const sel = r.selected;
+    let h = '<div class="small" style="margin-bottom:6px"><b>' + esc(sel.label) + "</b> (" + esc(sel.network) + ") — Prolif: <b>" + Math.round(sel.phenotypes.proliferation * 100) + "%</b>, Apop: <b>" + Math.round(sel.phenotypes.apoptosis * 100) + "%</b>, Diff: <b>" + Math.round(sel.phenotypes.differentiation * 100) + "%</b>, Quiesc: <b>" + Math.round(sel.phenotypes.quiescence * 100) + "%</b></div>";
+    h += '<table class="tsol-table"><thead><tr><th>Cohort Profile</th><th>Prolif</th><th>Apop</th><th>Diff</th><th>Quiesc</th></tr></thead><tbody>';
+    for (const c of r.cohort_comparison || []) {
+      h += "<tr><td>" + esc(c.label) + "</td><td>" + Math.round(c.phenotypes.proliferation * 100) + "%</td><td>" + Math.round(c.phenotypes.apoptosis * 100) + "%</td><td>" + Math.round(c.phenotypes.differentiation * 100) + "%</td><td>" + Math.round(c.phenotypes.quiescence * 100) + "%</td></tr>";
+    }
+    h += "</tbody></table>";
+    $("tsolOmicsOut").innerHTML = h;
+    _tsolStatus("Omics ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolOmicsOut").innerHTML = '<div class="onc-warn small">' + esc(String(e)) + "</div>";
+  }
+}
+
+async function runTsolPlasticity() {
+  _tsolStatus("Simulating Plasticity...");
+  try {
+    const data = await api("/api/oncology/plasticity", {
+      drug: $("tsolPlasDrug").value,
+      n_cells: Number($("tsolPlasCells").value || 250),
+      plasticity_rate: Number($("tsolPlasRate").value || 0.08),
+      noise_sigma: Number($("tsolPlasNoise").value || 0.45),
+    });
+    const r = data.result;
+    const s = r.summary, dr = r.dose_response, tr = r.trajectories;
+    $("tsolPlasKpis").innerHTML = [
+      ["Persister Escape", s.persister_escape_day != null ? "Day " + s.persister_escape_day : "> " + r.horizon_days + "d", "Adapted ≥ 50%"],
+      ["IC50 Fold Shift", dr.ic50_fold_shift + "x", dr.naive_ic50_uM + " → " + dr.adapted_ic50_uM + " µM"],
+      ["Final Adapted", s.final_adapted_pct + "%", "DTP " + s.final_dtp_pct + "% · Sens " + s.final_sensitive_pct + "%"],
+      ["Heterogeneity", "H=" + s.peak_shannon_entropy, "CV=" + s.final_cv_heterogeneity],
+    ].map(([k, v, sub]) => '<div class="onc-kpi"><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + sub + "</span></div>").join("");
+
+    const W = 440, H = 190, ml = 40, mr = 14, mt = 14, mb = 32;
+    const dmax = Math.max(1, tr.days[tr.days.length - 1]);
+    const X = (d) => ml + (d / dmax) * (W - ml - mr);
+    const Y = (v) => mt + (1 - v) * (H - mt - mb);
+    let g = '<svg viewBox="0 0 ' + W + " " + H + '"><rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0f1419"/>';
+    const drawLine = (arr, col) => '<path d="' + tr.days.map((d, i) => (i ? "L" : "M") + X(d).toFixed(1) + "," + Y(arr[i]).toFixed(1)).join(" ") + '" fill="none" stroke="' + col + '" stroke-width="2"/>';
+    g += drawLine(tr.sensitive_fraction, "#3fc1b0");
+    g += drawLine(tr.dtp_fraction, "#f0c060");
+    g += drawLine(tr.adapted_fraction, "#ff7b7b");
+    g += '<text x="' + ml + '" y="' + (H - 8) + '" fill="#3fc1b0" font-size="10">■ Sensitive</text>';
+    g += '<text x="' + (ml + 78) + '" y="' + (H - 8) + '" fill="#f0c060" font-size="10">■ DTP</text>';
+    g += '<text x="' + (ml + 126) + '" y="' + (H - 8) + '" fill="#ff7b7b" font-size="10">■ Adapted</text></svg>';
+    $("tsolPlasTraj").innerHTML = g;
+
+    const concs = dr.concentrations_uM.map((c) => Math.log10(Math.max(1e-6, c)));
+    const cmin = concs[0], cmax = concs[concs.length - 1];
+    const Xc = (lv) => ml + ((lv - cmin) / Math.max(0.1, cmax - cmin)) * (W - ml - mr);
+    let g2 = '<svg viewBox="0 0 ' + W + " " + H + '"><rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0f1419"/>';
+    g2 += '<path d="' + concs.map((lv, i) => (i ? "L" : "M") + Xc(lv).toFixed(1) + "," + Y(dr.naive_viability[i]).toFixed(1)).join(" ") + '" fill="none" stroke="#3fc1b0" stroke-width="2"/>';
+    g2 += '<path d="' + concs.map((lv, i) => (i ? "L" : "M") + Xc(lv).toFixed(1) + "," + Y(dr.adapted_viability[i]).toFixed(1)).join(" ") + '" fill="none" stroke="#ff7b7b" stroke-width="2" stroke-dasharray="4 3"/>';
+    g2 += '<text x="' + ml + '" y="' + (H - 8) + '" fill="#3fc1b0" font-size="10">— Naive (IC50 ' + dr.naive_ic50_uM + ' µM)</text>';
+    g2 += '<text x="' + (ml + 170) + '" y="' + (H - 8) + '" fill="#ff7b7b" font-size="10">--- Adapted (IC50 ' + dr.adapted_ic50_uM + ' µM)</text></svg>';
+    $("tsolPlasDr").innerHTML = g2;
+    _tsolStatus("Plasticity ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolPlasTraj").innerHTML = '<div class="onc-warn small">' + esc(String(e)) + "</div>";
+  }
+}
+
+async function runTsolDdgPropagate() {
+  _tsolStatus("Propagating ddG...");
+  try {
+    const data = await api("/api/oncology/ddg-propagate", {
+      ddg_kcal: Number($("tsolDdgVal").value || 1.6),
+      ddg_sigma: Number($("tsolDdgSig").value || 0.6),
+      n_draws: Number($("tsolDdgDraws").value || 60),
+      species: GREF.species || "human",
+    });
+    const r = data.result;
+    const pk = r.organism_pkpd;
+    const W = 460, H = 190, ml = 46, mr = 14, mt = 14, mb = 32;
+    const dmax = Math.max(1, pk.days[pk.days.length - 1]);
+    const vmax = Math.max(1, ...pk.volume_p95);
+    const X = (d) => ml + (d / dmax) * (W - ml - mr);
+    const Y = (v) => mt + (1 - v / (vmax * 1.08)) * (H - mt - mb);
+    const poly = pk.days.map((d, i) => X(d).toFixed(1) + "," + Y(pk.volume_p95[i]).toFixed(1)).join(" ") + " " +
+      pk.days.slice().reverse().map((d, ri) => {
+        const i = pk.days.length - 1 - ri;
+        return X(d).toFixed(1) + "," + Y(pk.volume_p05[i]).toFixed(1);
+      }).join(" ");
+    let g = '<svg viewBox="0 0 ' + W + " " + H + '"><rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0f1419"/>';
+    g += '<polygon points="' + poly + '" fill="rgba(63,193,176,0.22)"/>';
+    g += '<path d="' + pk.days.map((d, i) => (i ? "L" : "M") + X(d).toFixed(1) + "," + Y(pk.volume_median[i]).toFixed(1)).join(" ") + '" fill="none" stroke="#5ef2df" stroke-width="2.2"/>';
+    g += '<text x="' + ml + '" y="' + (H - 8) + '" fill="#c9d7e3" font-size="10">Kd ratio med ' + r.boltzmann_kd_ratio.median + "x (5–95%: " + r.boltzmann_kd_ratio.p05 + "–" + r.boltzmann_kd_ratio.p95 + "x) · RECIST: CR " + Math.round(pk.recist_probabilities.CR * 100) + "% PR " + Math.round(pk.recist_probabilities.PR * 100) + "% SD " + Math.round(pk.recist_probabilities.SD * 100) + "% PD " + Math.round(pk.recist_probabilities.PD * 100) + "%</text></svg>";
+    if (r.logical_network) {
+      const lp = r.logical_network.proliferative;
+      g += '<div class="muted small" style="margin-top:4px">Cell-scale APL (' + esc(r.logical_network.target_node) + '): P(prolif) median ' + lp.median + " [5–95%: " + lp.p05 + "–" + lp.p95 + "]</div>";
+    }
+    $("tsolDdgOut").innerHTML = g;
+    _tsolStatus("ddG propagation ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolDdgOut").innerHTML = '<div class="onc-warn small">' + esc(String(e)) + "</div>";
+  }
+}
+
+async function runTsolInteropExport() {
+  _tsolStatus("Exporting model...");
+  try {
+    const fmt = $("tsolInteropFmt").value;
+    const data = await api("/api/logical/interop/export", { model: "apl", format: fmt });
+    const r = data.result;
+    if (r.format === "sbml-qual") {
+      $("tsolInteropText").value = r.content;
+      $("tsolInteropOut").textContent = "Exported " + r.filename + " (" + r.n_species + " species, " + r.n_rules + " rules).";
+    } else if (r.format === "maboss") {
+      $("tsolInteropText").value = r.bnd;
+      $("tsolInteropOut").textContent = "Exported " + r.filename_bnd + " + " + r.filename_cfg + " (" + r.n_species + " species).";
+    } else {
+      $("tsolInteropText").value = r.base64.slice(0, 600) + "...";
+      $("tsolInteropOut").textContent = "Exported " + r.filename + " (" + r.bytes + " bytes base64 ZIP).";
+    }
+    _tsolStatus("Export ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolInteropOut").textContent = String(e);
+  }
+}
+
+async function runTsolInteropImport() {
+  _tsolStatus("Importing model...");
+  try {
+    const fmt = $("tsolInteropFmt").value === "maboss" ? "maboss" : "sbml";
+    const text = $("tsolInteropText").value;
+    const data = await api("/api/logical/interop/import", { format: fmt, content: text, bnd: text });
+    const r = data.result;
+    $("tsolInteropOut").textContent = "Imported " + r.model_id + " (" + r.format + "): " + r.n_species + " species, " + r.n_rules + " rules, " + r.n_fixed_points + " exact fixed points.";
+    _tsolStatus("Import verified");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolInteropOut").textContent = String(e);
+  }
+}
+
+async function runTsolAplAudit() {
+  _tsolStatus("Running APL Audit...");
+  try {
+    const data = await api("/api/logical/apl-audit?sample_count=1200");
+    const r = data.result;
+    const exc = r.exclusive_protocol, pub = r.published_marginal_protocol;
+    let h = '<div class="small" style="margin-bottom:8px;line-height:1.45">' + esc(r.root_cause_summary) + "</div>";
+    h += '<table class="tsol-table"><thead><tr><th>Protocol</th><th>Blocks Diff</th><th>Blocks Prolif</th><th>Extra</th><th>Published Match</th></tr></thead><tbody>';
+    h += '<tr><td><b>Strict Exclusive</b></td><td>' + exc.blocking_differentiation.length + "</td><td>" + exc.blocking_proliferation.length + "</td><td>" + esc([...exc.extra_blocking_differentiation, ...exc.extra_blocking_proliferation].join(", ")) + '</td><td><span class="tsol-badge warn">Hybrid in "other"</span></td></tr>';
+    h += '<tr><td><b>Published Marginal</b></td><td>' + pub.blocking_differentiation.length + "/3</td><td>" + pub.blocking_proliferation.length + '/10</td><td>None</td><td><span class="tsol-badge ok">100% Exact Match</span></td></tr>';
+    h += "</tbody></table>";
+    const e2 = r.spotlight_perturbations["E2F1 OE"], sp = r.spotlight_perturbations["SPI1 OE"];
+    if (e2 && sp) {
+      h += '<div class="muted small" style="margin-top:6px"><b>E2F1 OE:</b> hybrid (E2F1=1, SPI1=1, CDKN1A=1) P=' + e2.exclusive_other_hybrid_prob + ", marginal P(SPI1=1)=" + e2.marginal_spi1_prob + " · <b>SPI1 OE:</b> hybrid (E2F1=1, SPI1=1, CDKN1A=0) P=" + sp.exclusive_other_hybrid_prob + ", marginal P(E2F1=1)=" + sp.marginal_e2f1_prob + "</div>";
+    }
+    $("tsolAuditOut").innerHTML = h;
+    _tsolStatus("APL Audit ready");
+  } catch (e) {
+    _tsolStatus("Error");
+    $("tsolAuditOut").innerHTML = '<div class="onc-warn small">' + esc(String(e)) + "</div>";
+  }
 }

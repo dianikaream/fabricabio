@@ -301,6 +301,14 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                         )
                     except (ValueError, TypeError) as error:
                         raise DesignError(str(error)) from None
+                if url.path == "/api/logical/apl-audit":
+                    from ..features.logical import run_apl_benchmark_audit
+
+                    try:
+                        sc = int(query.get("sample_count", "1200"))
+                        return self._json({"ok": True, "result": run_apl_benchmark_audit(sample_count=sc)})
+                    except (ValueError, TypeError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/genome/ref/status":
                     from .genome_index_api import genome_ref_status
 
@@ -456,6 +464,125 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
 
                     try:
                         return self._json({"ok": True, "result": simulate_oncology(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/oncology/synergy":
+                    from ..features.oncology_research import compute_drug_synergy_matrix
+
+                    try:
+                        return self._json({"ok": True, "result": compute_drug_synergy_matrix(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/oncology/synthetic-lethality":
+                    from ..features.oncology_research import run_synthetic_lethality_scan
+
+                    try:
+                        return self._json({"ok": True, "result": run_synthetic_lethality_scan(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/oncology/mutation-sweep":
+                    from ..features.oncology_research import run_mutation_family_sweep
+
+                    try:
+                        return self._json({"ok": True, "result": run_mutation_family_sweep(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/oncology/personalize":
+                    from ..features.oncology_research import run_omics_personalization
+
+                    try:
+                        return self._json({"ok": True, "result": run_omics_personalization(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/oncology/plasticity":
+                    from ..features.oncology_research import run_plasticity_simulation
+
+                    try:
+                        return self._json({"ok": True, "result": run_plasticity_simulation(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/oncology/ddg-propagate":
+                    from ..features.oncology_research import run_ddg_phenotype_propagation
+
+                    try:
+                        return self._json({"ok": True, "result": run_ddg_phenotype_propagation(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/logical/apl-audit":
+                    from ..features.logical import run_apl_benchmark_audit
+
+                    try:
+                        sc = int(body.get("sample_count", 1200))
+                        return self._json({"ok": True, "result": run_apl_benchmark_audit(sample_count=sc)})
+                    except (ValueError, TypeError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/logical/interop/export":
+                    from ..backends.logical_base import parse_sbml_qual
+                    from ..features.logical import (
+                        APL_PHENOTYPE_OUTPUTS,
+                        apl_background_inputs,
+                        apl_gmp_initial_state,
+                    )
+                    from ..features.logical_interop import export_model_bundle
+                    from ..features.oncology_research import (
+                        _build_pancancer_logical_model,
+                        _resolve_apl_sbml,
+                    )
+
+                    try:
+                        model_key = str(body.get("model") or "apl").strip().lower()
+                        fmt = str(body.get("format") or "sbml").strip().lower()
+                        if model_key == "pancancer":
+                            m = _build_pancancer_logical_model()
+                            res = export_model_bundle(m, fmt, output_nodes=("Proliferation", "Apoptosis", "Quiescence"))
+                        else:
+                            sbml_p = _resolve_apl_sbml()
+                            m = parse_sbml_qual(sbml_p)
+                            bg = str(body.get("background") or "PLZF::RARA")
+                            dose = int(body.get("ra_dose", 2))
+                            res = export_model_bundle(
+                                m,
+                                fmt,
+                                inputs=apl_background_inputs(bg, dose),
+                                initial_state=apl_gmp_initial_state(bg, dose),
+                                output_nodes=APL_PHENOTYPE_OUTPUTS,
+                            )
+                        return self._json({"ok": True, "result": res})
+                    except (ValueError, TypeError, KeyError, FileNotFoundError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/logical/interop/import":
+                    from ..backends.logical_python import PythonLogicalBackend
+                    from ..features.logical_interop import import_maboss_text, import_sbml_qual_text
+
+                    try:
+                        fmt = str(body.get("format") or "sbml").strip().lower()
+                        model_id = str(body.get("model_id") or "imported_model")
+                        if fmt in ("sbml", "sbml-qual", "xml"):
+                            m = import_sbml_qual_text(str(body.get("content") or ""), model_id=model_id)
+                            cfg_info: dict = {}
+                        elif fmt == "maboss":
+                            m, cfg_info = import_maboss_text(
+                                str(body.get("bnd") or body.get("content") or ""),
+                                str(body.get("cfg") or "") or None,
+                                model_id=model_id,
+                            )
+                        else:
+                            raise ValueError(f"Unsupported import format {fmt!r}; use 'sbml' or 'maboss'")
+                        be = PythonLogicalBackend()
+                        att = be.find_attractors(m)
+                        return self._json({
+                            "ok": True,
+                            "result": {
+                                "model_id": m.model_id,
+                                "format": fmt,
+                                "n_species": len(m.species),
+                                "species": [s.id for s in m.species],
+                                "n_rules": len(m.boolean_rules),
+                                "n_fixed_points": att.n_fixed_points,
+                                "fixed_points_preview": att.fixed_point_dicts()[:6],
+                                "cfg": cfg_info,
+                            },
+                        })
                     except (ValueError, TypeError, KeyError) as error:
                         raise DesignError(str(error)) from None
                 if url.path == "/api/organism/lifespan/run":
