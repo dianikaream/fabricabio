@@ -1622,6 +1622,76 @@ RABBIT_CURATED_LOCI: list[_LocusTuple] = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# Oncology driver REF loci (educational computational oncology presets)
+# ---------------------------------------------------------------------------
+# Reference-annotated (REF) cancer driver genes so that selecting a computational
+# oncology preset can highlight its driver genes in the genome tree. Coordinates are
+# approximate reference-assembly spans for tree navigation only; these loci are not
+# coupled to the morphology MODEL.
+_ONCOLOGY_DRIVER_LOCI: dict[str, list[_LocusTuple]] = {
+    "mouse": [
+        ("Egfr", "Epidermal growth factor receptor", "chr11", 16_752_203, 16_918_158, "+", False, None, ("lungs",), "REF oncology driver: EGFR; computational NSCLC (nsclc_egfr) preset driver.", 28),
+        ("Braf", "B-Raf proto-oncogene", "chr6", 39_570_688, 39_693_282, "-", False, None, ("coat", "liver"), "REF oncology driver: BRAF (V600E-class); computational melanoma (melanoma_braf) preset driver.", 18),
+        ("Kras", "KRAS proto-oncogene GTPase", "chr6", 145_162_425, 145_195_965, "-", False, None, ("gi_tract", "lungs"), "REF oncology driver: KRAS (G12C-class); computational GI/pancreatic carcinoma (gi_kras_g12c) preset driver.", 6),
+        ("Trp53", "Tumor protein p53", "chr11", 69_455_873, 69_469_242, "-", False, None, ("liver",), "REF oncology driver: TP53; computational hepatocellular carcinoma (hcc_liver) preset driver.", 11),
+        ("Ctnnb1", "Catenin beta 1", "chr9", 120_928_211, 120_958_842, "+", False, None, ("liver",), "REF oncology driver: CTNNB1; computational hepatocellular carcinoma (hcc_liver) preset driver.", 15),
+        ("Ezh2", "Enhancer of zeste homolog 2", "chr6", 47_530_039, 47_595_341, "-", False, None, ("heart", "liver"), "REF oncology driver: EZH2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 20),
+        ("Bcl2", "B-cell lymphoma 2", "chr1", 106_538_179, 106_714_090, "-", False, None, ("heart", "liver"), "REF oncology driver: BCL2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 3),
+    ],
+    "rabbit": [
+        ("EGFR", "Epidermal growth factor receptor", "chr12", 118_420_000, 118_610_000, "+", False, None, ("lungs",), "REF oncology driver: EGFR; computational NSCLC (nsclc_egfr) preset driver.", 28),
+        ("BRAF", "B-Raf proto-oncogene", "chr7", 146_210_000, 146_400_000, "-", False, None, ("coat", "liver"), "REF oncology driver: BRAF (V600E-class); computational melanoma (melanoma_braf) preset driver.", 18),
+        ("KRAS", "KRAS proto-oncogene GTPase", "chr4", 21_350_000, 21_395_000, "-", False, None, ("gi_tract", "lungs"), "REF oncology driver: KRAS (G12C-class); computational GI/pancreatic carcinoma (gi_kras_g12c) preset driver.", 6),
+        ("TP53", "Tumor protein p53", "chr19", 31_240_000, 31_262_000, "-", False, None, ("liver",), "REF oncology driver: TP53; computational hepatocellular carcinoma (hcc_liver) preset driver.", 11),
+        ("CTNNB1", "Catenin beta 1", "chr14", 52_180_000, 52_225_000, "+", False, None, ("liver",), "REF oncology driver: CTNNB1; computational hepatocellular carcinoma (hcc_liver) preset driver.", 15),
+        ("EZH2", "Enhancer of zeste homolog 2", "chr7", 153_600_000, 153_675_000, "-", False, None, ("heart", "liver"), "REF oncology driver: EZH2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 20),
+        ("BCL2", "BCL2 apoptosis regulator", "chr9", 14_820_000, 15_010_000, "-", False, None, ("heart", "liver"), "REF oncology driver: BCL2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 3),
+    ],
+    "cat": [
+        ("EGFR", "Epidermal growth factor receptor", "chrA2", 71_350_000, 71_540_000, "+", False, None, ("lungs",), "REF oncology driver: EGFR; computational NSCLC (nsclc_egfr) preset driver.", 28),
+        ("BRAF", "B-Raf proto-oncogene", "chrA2", 12_480_000, 12_670_000, "-", False, None, ("coat", "liver"), "REF oncology driver: BRAF (V600E-class); computational melanoma (melanoma_braf) preset driver.", 18),
+        ("KRAS", "KRAS proto-oncogene GTPase", "chrB4", 62_150_000, 62_195_000, "-", False, None, ("gi_tract", "lungs"), "REF oncology driver: KRAS (G12C-class); computational GI/pancreatic carcinoma (gi_kras_g12c) preset driver.", 6),
+        ("TP53", "Tumor protein p53", "chrE1", 40_120_000, 40_142_000, "-", False, None, ("liver",), "REF oncology driver: TP53; computational hepatocellular carcinoma (hcc_liver) preset driver.", 11),
+        ("CTNNB1", "Catenin beta 1", "chrA1", 33_260_000, 33_305_000, "+", False, None, ("liver",), "REF oncology driver: CTNNB1; computational hepatocellular carcinoma (hcc_liver) preset driver.", 15),
+        ("EZH2", "Enhancer of zeste homolog 2", "chrA2", 4_820_000, 4_895_000, "-", False, None, ("heart", "liver"), "REF oncology driver: EZH2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 20),
+        ("BCL2", "BCL2 apoptosis regulator", "chrD2", 51_340_000, 51_530_000, "-", False, None, ("heart", "liver"), "REF oncology driver: BCL2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 3),
+    ],
+    "horse": [
+        ("EGFR", "Epidermal growth factor receptor", "chr4", 38_420_000, 38_610_000, "+", False, None, ("lungs",), "REF oncology driver: EGFR; computational NSCLC (nsclc_egfr) preset driver.", 28),
+        ("BRAF", "B-Raf proto-oncogene", "chr4", 88_150_000, 88_340_000, "-", False, None, ("coat", "liver"), "REF oncology driver: BRAF (V600E-class); computational melanoma (melanoma_braf) preset driver.", 18),
+        ("KRAS", "KRAS proto-oncogene GTPase", "chr6", 71_240_000, 71_285_000, "-", False, None, ("gi_tract", "lungs"), "REF oncology driver: KRAS (G12C-class); computational GI/pancreatic carcinoma (gi_kras_g12c) preset driver.", 6),
+        ("TP53", "Tumor protein p53", "chr11", 24_680_000, 24_702_000, "-", False, None, ("liver",), "REF oncology driver: TP53; computational hepatocellular carcinoma (hcc_liver) preset driver.", 11),
+        ("CTNNB1", "Catenin beta 1", "chr16", 42_310_000, 42_355_000, "+", False, None, ("liver",), "REF oncology driver: CTNNB1; computational hepatocellular carcinoma (hcc_liver) preset driver.", 15),
+        ("EZH2", "Enhancer of zeste homolog 2", "chr4", 95_420_000, 95_495_000, "-", False, None, ("heart", "liver"), "REF oncology driver: EZH2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 20),
+        ("BCL2", "BCL2 apoptosis regulator", "chr8", 18_650_000, 18_840_000, "-", False, None, ("heart", "liver"), "REF oncology driver: BCL2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 3),
+    ],
+    "human": [
+        ("EGFR", "Epidermal growth factor receptor", "chr7", 55_019_017, 55_211_628, "+", False, None, ("lungs",), "REF oncology driver: EGFR; computational NSCLC (nsclc_egfr) preset driver.", 28),
+        ("BRAF", "B-Raf proto-oncogene", "chr7", 140_719_327, 140_924_929, "-", False, None, ("coat", "liver"), "REF oncology driver: BRAF (V600E-class); computational melanoma (melanoma_braf) preset driver.", 18),
+        ("KRAS", "KRAS proto-oncogene GTPase", "chr12", 25_205_246, 25_250_936, "-", False, None, ("gi_tract", "lungs"), "REF oncology driver: KRAS (G12C-class); computational GI/pancreatic carcinoma (gi_kras_g12c) preset driver.", 6),
+        ("TP53", "Tumor protein p53", "chr17", 7_668_421, 7_687_490, "-", False, None, ("liver",), "REF oncology driver: TP53; computational hepatocellular carcinoma (hcc_liver) preset driver.", 11),
+        ("CTNNB1", "Catenin beta 1", "chr3", 41_194_741, 41_260_096, "+", False, None, ("liver",), "REF oncology driver: CTNNB1; computational hepatocellular carcinoma (hcc_liver) preset driver.", 15),
+        ("EZH2", "Enhancer of zeste homolog 2", "chr7", 148_504_464, 148_581_441, "-", False, None, ("heart", "liver"), "REF oncology driver: EZH2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 20),
+        ("BCL2", "BCL2 apoptosis regulator", "chr18", 63_123_346, 63_320_128, "-", False, None, ("heart", "liver"), "REF oncology driver: BCL2; computational DLBCL (dlbcl_ezh2_bcl2) preset driver.", 3),
+    ],
+}
+
+
+def _append_oncology_loci(existing: list[_LocusTuple], species: str) -> None:
+    have = {item[0].lower() for item in existing}
+    for loc in _ONCOLOGY_DRIVER_LOCI[species]:
+        if loc[0].lower() not in have:
+            existing.append(loc)
+
+
+_append_oncology_loci(MOUSE_CURATED_LOCI, "mouse")
+_append_oncology_loci(RABBIT_CURATED_LOCI, "rabbit")
+_append_oncology_loci(CAT_CURATED_LOCI, "cat")
+_append_oncology_loci(HORSE_CURATED_LOCI, "horse")
+_append_oncology_loci(HUMAN_CURATED_LOCI, "human")
+
+
 def _species_loci_lookup(species: str) -> dict[str, _LocusTuple]:
     sp = str(species or "mouse").strip().lower()
     src_map = {

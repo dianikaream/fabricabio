@@ -292,6 +292,15 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if url.path == "/api/organism/oncology/presets":
+                    from ..features.organism_oncology import oncology_presets
+
+                    try:
+                        return self._json(
+                            {"ok": True, "result": oncology_presets(query.get("species", "mouse"))}
+                        )
+                    except (ValueError, TypeError) as error:
+                        raise DesignError(str(error)) from None
                 if url.path == "/api/genome/ref/status":
                     from .genome_index_api import genome_ref_status
 
@@ -441,6 +450,13 @@ def make_handler(ws: Workspace) -> type[BaseHTTPRequestHandler]:
                         res = run_organism_query(dict(body), genome=s.doc.genome)
                         return self._json({"ok": True, "result": res})
                     except (ValueError, TypeError) as error:
+                        raise DesignError(str(error)) from None
+                if url.path == "/api/organism/oncology/simulate":
+                    from ..features.organism_oncology import simulate_oncology
+
+                    try:
+                        return self._json({"ok": True, "result": simulate_oncology(dict(body))})
+                    except (ValueError, TypeError, KeyError) as error:
                         raise DesignError(str(error)) from None
                 if url.path == "/api/organism/lifespan/run":
                     try:

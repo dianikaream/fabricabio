@@ -1310,6 +1310,7 @@ async function loadOrganismSpecies(species) {
   });
 
   await Promise.all([runOrganism(), loadGenomeRefSpecies(sp)]);
+  if (typeof onOncologySpeciesChanged === "function") onOncologySpeciesChanged(sp);
 }
 
 function bindOrgCanvasEvents() {
@@ -2297,6 +2298,9 @@ function drawOrganism3D() {
       _drawMeshGL(gl, ORG.glProg, mesh, cam.mvp, cam.eye, false, ORG.skinOpacity, null, outerHl);
     }
 
+    // 2b. Computational oncology tumor lesion overlay (drawn on top for visibility in X-Ray/Organs)
+    if (typeof drawOncologyLesionGL === "function") drawOncologyLesionGL(gl, cam);
+
     // 3. Optional +1 sigma uncertainty envelope shell
     if (showEnv && active.meshEnv && viewMode !== "organs") {
       _drawMeshGL(gl, ORG.glProg, active.meshEnv, cam.mvp, cam.eye, true, 0.35);
@@ -2405,6 +2409,8 @@ function drawOrganism3D() {
     ctx.fillText(pillTxt, px + 9, 26);
     ctx.restore();
   }
+
+  if (typeof drawOncologyLesionHud === "function") drawOncologyLesionHud(ctx, cam, cssW, cssH);
 
   // Renderer quality badge (bottom-right)
   const modeLbl = ORG.renderMode === "webgl"
@@ -3122,4 +3128,424 @@ function _pickOrganismAt(relX, relY, cssW, cssH) {
 
   // 3. Clicked empty space -> clear selection
   if (ORG.selectedRegion) clearOrganSelection();
+}
+
+// -- Oncology & PK/PD (educational in-silico ODE + allometric PK/PD model) -----
+const ONC = {
+  inited: false,
+  species: null,
+  presets: null,
+  result: null,
+  day: 0,
+  showLesion: true,
+  sphere: null,
+  reqSeq: 0,
+};
+
+function _oncFmt(x, d) {
+  if (x == null || !isFinite(x)) return "—";
+  const a = Math.abs(x);
+  if (a !== 0 && (a >= 1e5 || a < 1e-3)) return Number(x).toExponential(2);
+  return Number(x).toLocaleString(undefined, { maximumFractionDigits: d == null ? 1 : d });
+}
+
+function initOncologyPanel() {
+  if (ONC.inited || !$("oncRunBtn")) return;
+  ONC.inited = true;
+  $("oncRunBtn").onclick = () => guarded(runOncologySimulation);
+  $("oncDriverBtn").onclick = () => guarded(highlightOncologyDrivers);
+  $("oncCancer").onchange = () => { _oncSyncPresetNote(); };
+  $("oncDrug").onchange = () => {
+    const d = _oncDrugPreset($("oncDrug").value);
+    if (d) {
+      $("oncDose").value = d.default_dose_mg_kg;
+      const iv = String(d.default_interval_h);
+      if (Array.from($("oncInterval").options).some((o) => o.value === iv)) $("oncInterval").value = iv;
+    }
+  };
+  $("oncShowLesion").onchange = () => {
+    ONC.showLesion = $("oncShowLesion").checked;
+    if (ONC.showLesion) _oncEnterXray();
+    drawOrganism3D();
+  };
+  $("oncDaySlider").oninput = () => {
+    ONC.day = Number($("oncDaySlider").value);
+    $("oncDayVal").textContent = String(ONC.day);
+    drawOrganism3D();
+  };
+}
+
+function _oncCancerPreset(id) {
+  return ONC.presets ? ONC.presets.cancer_presets.find((c) => c.id === id) : null;
+}
+function _oncDrugPreset(id) {
+  return ONC.presets ? ONC.presets.drug_presets.find((d) => d.id === id) : null;
+}
+
+function _oncSyncPresetNote() {
+  const c = _oncCancerPreset($("oncCancer").value);
+  const el = $("oncPresetNote");
+  if (!c || !el) return;
+  const matched = ONC.presets.matched_drug_for_cancer[c.id];
+  const md = _oncDrugPreset(matched);
+  el.textContent = c.description + " Target anatomy: " + c.target_organ + " · driver gene(s): " +
+    (c.driver_symbols || c.drivers).join(", ") + (md ? " · matched preset: " + md.label : "");
+}
+
+async function onOncologySpeciesChanged(species) {
+  initOncologyPanel();
+  if (!ONC.inited) return;
+  const sp = species || ORG.species || "mouse";
+  try {
+    const data = await api("/api/organism/oncology/presets?species=" + encodeURIComponent(sp));
+    ONC.presets = data.result;
+    ONC.species = sp;
+    const cSel = $("oncCancer");
+    const dSel = $("oncDrug");
+    const prevC = cSel.value;
+    const prevD = dSel.value;
+    cSel.innerHTML = ONC.presets.cancer_presets.map((c) =>
+      '<option value="' + esc(c.id) + '">' + esc(c.label) + "</option>").join("");
+    dSel.innerHTML = ONC.presets.drug_presets.map((d) =>
+      '<option value="' + esc(d.id) + '">' + esc(d.label) + "</option>").join("");
+    if (prevC && _oncCancerPreset(prevC)) cSel.value = prevC;
+    if (prevD && _oncDrugPreset(prevD)) dSel.value = prevD;
+    else {
+      dSel.value = ONC.presets.matched_drug_for_cancer[cSel.value] || "none";
+      const d = _oncDrugPreset(dSel.value);
+      if (d) {
+        $("oncDose").value = d.default_dose_mg_kg;
+        if (Array.from($("oncInterval").options).some((o) => o.value === String(d.default_interval_h))) {
+          $("oncInterval").value = String(d.default_interval_h);
+        }
+      }
+    }
+    const names = { mouse: "Mouse", rabbit: "Rabbit", cat: "Cat", horse: "Horse", human: "Human" };
+    $("oncSpeciesLabel").textContent = "· " + (names[sp] || sp) + " · " +
+      (ONC.presets.body_mass_kg >= 1 ? ONC.presets.body_mass_kg.toFixed(2) + " kg" : (ONC.presets.body_mass_g).toFixed(1) + " g");
+    _oncSyncPresetNote();
+    // Species changed: clear stale results from the previous species
+    if (ONC.result && ONC.result.species !== sp) {
+      ONC.result = null;
+      $("oncCharts").hidden = true;
+      $("oncLesionBar").hidden = true;
+      $("oncKpis").innerHTML = '<div class="muted small">Species changed — run the simulation for ' + esc(names[sp] || sp) + " to refresh PK scaling and tumor dynamics.</div>";
+      $("oncStatusChip").textContent = "Idle";
+      drawOrganism3D();
+    }
+  } catch (e) {
+    $("oncStatusChip").textContent = "Preset error";
+  }
+}
+
+async function runOncologySimulation() {
+  initOncologyPanel();
+  const sp = ORG.species || "mouse";
+  const chip = $("oncStatusChip");
+  chip.textContent = "Running…";
+  const initRaw = $("oncInitVol").value;
+  const body = {
+    species: sp,
+    cancer_id: $("oncCancer").value,
+    drug_id: $("oncDrug").value,
+    dose_mg_kg: Number($("oncDose").value || 0),
+    dosing_interval_h: Number($("oncInterval").value || 24),
+    treatment_start_day: Number($("oncStart").value || 0),
+    horizon_days: Number($("oncHorizon").value || 90),
+    resistant_fraction: Math.max(0, Number($("oncResistant").value || 0)) / 100,
+    compare_untreated: $("oncCompare").checked,
+    genotype_overrides: Object.assign({}, ORG.genotype || {}),
+    sex: $("orgSex") ? $("orgSex").value : undefined,
+  };
+  if (initRaw !== "" && isFinite(Number(initRaw))) body.initial_volume_mm3 = Number(initRaw);
+  const seq = ++ONC.reqSeq;
+  try {
+    const data = await api("/api/organism/oncology/simulate", body);
+    if (seq !== ONC.reqSeq) return;
+    ONC.result = data.result;
+    renderOncologyResult(ONC.result);
+    chip.textContent = "Simulated · " + ONC.result.summary.recist_category;
+  } catch (e) {
+    chip.textContent = "Error";
+    throw e;
+  }
+}
+
+function renderOncologyResult(res) {
+  const s = res.summary;
+  const sc = res.species_scaling_summary || {};
+  const kpis = [
+    ['Computational RECIST-like', '<span class="onc-recist ' + esc(s.recist_category) + '">' + esc(s.recist_category) + '</span>', "approximation from simulated diameters"],
+    ["Nadir volume change", (s.percent_change_nadir > 0 ? "+" : "") + _oncFmt(s.percent_change_nadir, 1) + "%", "nadir " + _oncFmt(s.nadir_volume_mm3, 1) + " mm³ on day " + _oncFmt(s.nadir_day, 0)],
+    ["Final volume", _oncFmt(s.final_volume_mm3, 1) + " mm³", (s.percent_change_final > 0 ? "+" : "") + _oncFmt(s.percent_change_final, 1) + "% vs baseline" +
+      (s.final_volume_vs_untreated_pct != null ? " · " + (s.final_volume_vs_untreated_pct > 0 ? "+" : "") + _oncFmt(s.final_volume_vs_untreated_pct, 1) + "% vs untreated" : "")],
+    ["Progression-free", _oncFmt(s.progression_free_days, 0) + " days", "until ≥20% diameter increase"],
+    ["Species t½ / Cmax", (s.half_life_h != null ? _oncFmt(s.half_life_h, 1) + " h" : "—") + " · " + _oncFmt(s.cmax_uM, 3) + " µM", "AUC₀₋₂₄ₕ " + _oncFmt(s.auc_24h_uM_h, 3) + " µM·h · M " + _oncFmt(sc.body_mass_kg, 3) + " kg"],
+    ["Driver match", s.driver_match ? "Matched" : (res.drug_ids.indexOf("none") >= 0 && res.drug_ids.length === 1 ? "Untreated" : "Not matched"),
+      "drivers: " + (res.cancer.driver_symbols || res.driver_genes).join(", ")],
+    ["Toxicity proxy", _oncFmt(s.toxicity_ratio, 2) + "× MTD", s.toxicity_warning ? "⚠ dose exceeds illustrative MTD proxy" : "dose / illustrative MTD proxy", s.toxicity_warning],
+    ["Resistant fraction", _oncFmt(s.resistant_fraction_final * 100, 1) + "%", "of final tumor volume"],
+  ];
+  $("oncKpis").innerHTML = kpis.map((k) =>
+    '<div class="onc-kpi"><span class="k">' + k[0] + '</span><span class="v' + (k[3] ? " onc-warn" : "") + '">' + k[1] +
+    '</span><span class="s' + (k[3] ? " onc-warn" : "") + '">' + esc(k[2]) + "</span></div>").join("");
+  $("oncCharts").hidden = false;
+  $("oncTumorChart").innerHTML = _oncTumorSvg(res);
+  $("oncPkChart").innerHTML = _oncPkSvg(res);
+  $("oncLesionBar").hidden = false;
+  const last = res.series[res.series.length - 1];
+  const slider = $("oncDaySlider");
+  slider.max = String(Math.round(last.day));
+  ONC.day = Math.round(last.day);
+  slider.value = String(ONC.day);
+  $("oncDayVal").textContent = String(ONC.day);
+  const L = res.lesion_3d;
+  $("oncLesionInfo").textContent = "Lesion anchored in " + L.organ_label + " at [" + L.center_mm.map((v) => v.toFixed(1)).join(", ") +
+    "] mm · display radius baseline " + L.baseline_radius_mm.toFixed(2) + " → final " + L.final_radius_mm.toFixed(2) + " mm";
+  $("oncCaveat").textContent = res.scope_caveat + " " + s.recist_note;
+  ONC.showLesion = $("oncShowLesion").checked;
+  if (ONC.showLesion) {
+    _oncEnterXray();
+    if (typeof selectOrganRegion === "function") {
+      selectOrganRegion(res.cancer.target_organ, { keepInspector: true }).catch(() => {});
+    }
+  }
+  drawOrganism3D();
+}
+
+function _oncEnterXray() {
+  if (ORG.viewMode === "surface") {
+    ORG.viewMode = "xray";
+    document.querySelectorAll("[data-org-view]").forEach((b) => b.classList.toggle("on", b.dataset.orgView === "xray"));
+    if (typeof _syncOrgAnimLoop === "function") _syncOrgAnimLoop();
+  }
+}
+
+function _oncScale(vals, logScale) {
+  let lo = Math.min.apply(null, vals);
+  let hi = Math.max.apply(null, vals);
+  if (logScale) {
+    lo = Math.log10(Math.max(lo, 1e-3));
+    hi = Math.log10(Math.max(hi, 1e-2));
+  }
+  if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+  if (hi - lo < 1e-12) hi = lo + 1;
+  const pad = (hi - lo) * 0.06;
+  return { lo: logScale ? lo : Math.max(0, lo - pad), hi: hi + pad };
+}
+
+function _oncTumorSvg(res) {
+  const W = 560, H = 250, ml = 64, mr = 14, mt = 12, mb = 40;
+  const series = res.series;
+  const unt = res.untreated ? res.untreated.series : null;
+  const all = [];
+  series.forEach((p) => all.push(p.total_volume_mm3, p.sensitive_volume_mm3, p.resistant_volume_mm3));
+  if (unt) unt.forEach((p) => all.push(p.total_volume_mm3));
+  const sc = _oncScale(all.map((v) => Math.max(v, 1e-3)), true);
+  const dmax = series[series.length - 1].day || 1;
+  const X = (d) => ml + (d / dmax) * (W - ml - mr);
+  const Y = (v) => mt + (1 - (Math.log10(Math.max(v, 1e-3)) - sc.lo) / (sc.hi - sc.lo)) * (H - mt - mb);
+  const path = (arr, key) => arr.map((p, i) => (i ? "L" : "M") + X(p.day).toFixed(1) + "," + Y(p[key]).toFixed(1)).join(" ");
+  let g = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Tumor volume over time">';
+  g += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0f1419"/>';
+  for (let e = Math.ceil(sc.lo); e <= Math.floor(sc.hi); e++) {
+    const y = Y(Math.pow(10, e));
+    g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#22303c"/>';
+    g += '<text x="' + (ml - 6) + '" y="' + (y + 3).toFixed(1) + '" fill="#8b98a5" font-size="10" text-anchor="end">10^' + e + "</text>";
+  }
+  const ticks = 6;
+  for (let i = 0; i <= ticks; i++) {
+    const d = (dmax * i) / ticks;
+    g += '<text x="' + X(d).toFixed(1) + '" y="' + (H - mb + 15) + '" fill="#8b98a5" font-size="10" text-anchor="middle">' + Math.round(d) + "</text>";
+  }
+  g += '<text x="' + ((ml + W - mr) / 2) + '" y="' + (H - 6) + '" fill="#95a4b3" font-size="10.5" text-anchor="middle">Day</text>';
+  const st = res.inputs.treatment_start_day;
+  if (st > 0 && st < dmax && res.drug_ids.indexOf("none") < 0) {
+    g += '<line x1="' + X(st).toFixed(1) + '" x2="' + X(st).toFixed(1) + '" y1="' + mt + '" y2="' + (H - mb) + '" stroke="#f0c060" stroke-dasharray="3,3"/>';
+    g += '<text x="' + (X(st) + 3).toFixed(1) + '" y="' + (mt + 10) + '" fill="#f0c060" font-size="9.5">treatment start</text>';
+  }
+  if (unt) g += '<path d="' + path(unt, "total_volume_mm3") + '" fill="none" stroke="#9aa7b3" stroke-width="1.6" stroke-dasharray="6,4"/>';
+  g += '<path d="' + path(series, "sensitive_volume_mm3") + '" fill="none" stroke="#5ef2df" stroke-width="1.6"/>';
+  g += '<path d="' + path(series, "resistant_volume_mm3") + '" fill="none" stroke="#f0a050" stroke-width="1.6"/>';
+  g += '<path d="' + path(series, "total_volume_mm3") + '" fill="none" stroke="#ff5fa2" stroke-width="2.4"/>';
+  const legend = [["#ff5fa2", "Total"], ["#5ef2df", "Sensitive"], ["#f0a050", "Resistant"]];
+  if (unt) legend.push(["#9aa7b3", "Untreated total"]);
+  let lx = ml;
+  legend.forEach((l) => {
+    g += '<line x1="' + lx + '" x2="' + (lx + 16) + '" y1="' + (H - mb + 27) + '" y2="' + (H - mb + 27) + '" stroke="' + l[0] + '" stroke-width="2.2"' + (l[1] === "Untreated total" ? ' stroke-dasharray="5,3"' : "") + "/>";
+    g += '<text x="' + (lx + 20) + '" y="' + (H - mb + 30) + '" fill="#c2d0dc" font-size="10">' + l[1] + "</text>";
+    lx += 26 + l[1].length * 6;
+  });
+  g += "</svg>";
+  return g;
+}
+
+function _oncPkSvg(res) {
+  const W = 560, H = 250, ml = 60, mr = 52, mt = 12, mb = 40;
+  const pk = res.pk_series;
+  const series = res.series;
+  const cmax = Math.max(1e-9, Math.max.apply(null, pk.map((p) => p.plasma_conc_uM)));
+  const imax = Math.max(1e-6, Math.max.apply(null, series.map((p) => p.immune_activity)));
+  const hmax = pk[pk.length - 1].time_h || 1;
+  const X = (h) => ml + (h / hmax) * (W - ml - mr);
+  const Yc = (v) => mt + (1 - v / (cmax * 1.08)) * (H - mt - mb);
+  const Yi = (v) => mt + (1 - v / (imax * 1.15)) * (H - mt - mb);
+  let g = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Plasma concentration and immune activity">';
+  g += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0f1419"/>';
+  for (let i = 0; i <= 4; i++) {
+    const y = mt + (i / 4) * (H - mt - mb);
+    g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#22303c"/>';
+    g += '<text x="' + (ml - 6) + '" y="' + (y + 3).toFixed(1) + '" fill="#8fb8ff" font-size="10" text-anchor="end">' + _oncFmt(cmax * 1.08 * (1 - i / 4), 3) + "</text>";
+    g += '<text x="' + (W - mr + 6) + '" y="' + (y + 3).toFixed(1) + '" fill="#c9a0ff" font-size="10">' + (imax * 1.15 * (1 - i / 4)).toFixed(2) + "</text>";
+  }
+  for (let i = 0; i <= 6; i++) {
+    const d = (hmax / 24) * i / 6;
+    g += '<text x="' + X(d * 24).toFixed(1) + '" y="' + (H - mb + 15) + '" fill="#8b98a5" font-size="10" text-anchor="middle">' + Math.round(d) + "</text>";
+  }
+  g += '<text x="' + ((ml + W - mr) / 2) + '" y="' + (H - 6) + '" fill="#95a4b3" font-size="10.5" text-anchor="middle">Day</text>';
+  g += '<path d="' + pk.map((p, i) => (i ? "L" : "M") + X(p.time_h).toFixed(1) + "," + Yc(p.plasma_conc_uM).toFixed(1)).join(" ") + '" fill="none" stroke="#6aa8ff" stroke-width="1.5"/>';
+  g += '<path d="' + series.map((p, i) => (i ? "L" : "M") + X(p.day * 24).toFixed(1) + "," + Yi(p.immune_activity).toFixed(1)).join(" ") + '" fill="none" stroke="#c9a0ff" stroke-width="2"/>';
+  g += '<line x1="' + ml + '" x2="' + (ml + 16) + '" y1="' + (H - mb + 27) + '" y2="' + (H - mb + 27) + '" stroke="#6aa8ff" stroke-width="2.2"/>';
+  g += '<text x="' + (ml + 20) + '" y="' + (H - mb + 30) + '" fill="#c2d0dc" font-size="10">Plasma conc. (µM)</text>';
+  g += '<line x1="' + (ml + 140) + '" x2="' + (ml + 156) + '" y1="' + (H - mb + 27) + '" y2="' + (H - mb + 27) + '" stroke="#c9a0ff" stroke-width="2.2"/>';
+  g += '<text x="' + (ml + 160) + '" y="' + (H - mb + 30) + '" fill="#c2d0dc" font-size="10">Immune effector (normalized)</text>';
+  g += "</svg>";
+  return g;
+}
+
+async function highlightOncologyDrivers() {
+  initOncologyPanel();
+  const c = _oncCancerPreset($("oncCancer").value);
+  if (!c) return;
+  const symbols = (c.driver_symbols || c.drivers).map((s) => s.toLowerCase());
+  if (GREF.searchQuery) {
+    GREF.searchQuery = "";
+    GREF.searchResults = null;
+    if ($("orgRefSearch")) $("orgRefSearch").value = "";
+  }
+  const found = [];
+  for (const sym of symbols) {
+    const data = await api("/api/genome/ref/search?species=" + encodeURIComponent(GREF.species) + "&q=" + encodeURIComponent(sym));
+    for (const r of data.results || []) {
+      const rs = String(r.gene_symbol || r.symbol || r.label || "").toLowerCase();
+      if (rs === sym && !found.some((f) => f.id === r.id)) found.push(r);
+    }
+  }
+  GREF.highlightedNodeIds = new Set(found.map((l) => l.id));
+  const ancestors = new Set();
+  for (const loc of found) {
+    GREF.nodeById[loc.id] = loc;
+    const path = loc.path_ids || [];
+    for (let i = 0; i < path.length - 1; i++) {
+      ancestors.add(path[i]);
+      GREF.expanded.add(path[i]);
+    }
+  }
+  await Promise.all(Array.from(ancestors).map((aid) => _ensureTreeNodeLoaded(aid)));
+  renderGenomeRefTree();
+  const banner = $("orgRefSelBanner");
+  const bannerTxt = $("orgRefSelText");
+  if (banner && bannerTxt) {
+    banner.hidden = false;
+    bannerTxt.textContent = "Oncology preset: " + c.label + " — driver gene(s) " +
+      found.map((f) => f.gene_symbol || f.symbol || f.label).join(", ") + " highlighted (computational)";
+  }
+  const treeEl = $("orgRefTree");
+  if (treeEl) {
+    const firstHl = treeEl.querySelector(".gref-row.hl");
+    if (firstHl && firstHl.scrollIntoView) firstHl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  if (found.length) {
+    GREF.selectedNodeId = found[0].id;
+    await inspectGenomeRefNode(found[0]);
+    renderGenomeRefTree();
+  }
+}
+
+function _oncSphereMesh() {
+  if (ONC.sphere) return ONC.sphere;
+  const nLat = 14, nLon = 20;
+  const pos = [], nrm = [], idx = [];
+  for (let i = 0; i <= nLat; i++) {
+    const th = (Math.PI * i) / nLat;
+    for (let j = 0; j <= nLon; j++) {
+      const ph = (2 * Math.PI * j) / nLon;
+      const x = Math.sin(th) * Math.cos(ph), y = Math.cos(th), z = Math.sin(th) * Math.sin(ph);
+      pos.push(x, y, z);
+      nrm.push(x, y, z);
+    }
+  }
+  for (let i = 0; i < nLat; i++) {
+    for (let j = 0; j < nLon; j++) {
+      const a = i * (nLon + 1) + j, b = a + nLon + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const col = [];
+  for (let i = 0; i < pos.length / 3; i++) col.push(0.98, 0.25, 0.55);
+  ONC.sphere = { positions: pos, normals: nrm, colors: col, indices: idx };
+  return ONC.sphere;
+}
+
+function _oncLesionState() {
+  const res = ONC.result;
+  if (!res || !ONC.showLesion || !res.lesion_3d) return null;
+  if (res.species !== (ORG.species || res.species)) return null;
+  const L = res.lesion_3d;
+  const s = res.series;
+  let p = s[0];
+  for (const q of s) { if (q.day <= ONC.day + 1e-9) p = q; }
+  const v = Math.max(p.total_volume_mm3, 0);
+  const rPhys = Math.pow((3 * v) / (4 * Math.PI), 1 / 3);
+  let r = rPhys * (L.display_scale || 1);
+  r = Math.min(r, L.max_radius_mm || r);
+  return { L, r, day: p.day, vol: v, point: p };
+}
+
+function drawOncologyLesionGL(gl, cam) {
+  const st = _oncLesionState();
+  if (!st || !gl || !ORG.glProg || st.r <= 0.01) return;
+  if (ORG.viewMode === "surface") return;
+  const L = st.L;
+  const ax = L.axes_ratio || [1, 1, 1];
+  const c = L.center_mm;
+  const sx = st.r * ax[0], sy = st.r * ax[1], sz = st.r * ax[2];
+  // Column-major translate * scale
+  const model = new Float32Array([
+    sx, 0, 0, 0,
+    0, sy, 0, 0,
+    0, 0, sz, 0,
+    c[0], c[1], c[2], 1,
+  ]);
+  gl.disable(gl.DEPTH_TEST);
+  _drawMeshGL(gl, ORG.glProg, _oncSphereMesh(), cam.mvp, cam.eye, false, 0.92, model, 0.55);
+  gl.enable(gl.DEPTH_TEST);
+}
+
+function drawOncologyLesionHud(ctx, cam, cssW, cssH) {
+  const st = _oncLesionState();
+  if (!st || ORG.viewMode === "surface") return;
+  const p = _projectWorld(cam.mvp, cssW, cssH, st.L.center_mm);
+  if (!p) return;
+  const txt = "Tumor lesion · " + st.L.organ_label + " · day " + Math.round(st.day) + " · " + _oncFmt(st.vol, 1) + " mm³";
+  ctx.save();
+  ctx.font = "600 10.5px Inter, system-ui, sans-serif";
+  const tw = ctx.measureText(txt).width;
+  const x = Math.max(8, Math.min(cssW - tw - 20, p.sx + 12));
+  const y = Math.max(44, Math.min(cssH - 30, p.sy - 26));
+  ctx.strokeStyle = "rgba(255, 95, 162, 0.9)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(p.sx, p.sy);
+  ctx.lineTo(x + 6, y + 16);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(40, 8, 24, 0.86)";
+  ctx.strokeStyle = "rgba(255, 95, 162, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, tw + 14, 20, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#ffd1e4";
+  ctx.fillText(txt, x + 7, y + 14);
+  ctx.restore();
 }
